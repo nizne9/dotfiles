@@ -3,4 +3,8 @@
 # by the shell itself.
 # Still named dms-shell in Arch repos as of 2026-10; watch for a dux-shell
 # rename when 2.x lands.
+#
+# Deliberately no network-manager-applet/blueman: like Noctalia, DMS ships
+# its own network and Bluetooth widgets, so the tray applets would show
+# everything twice.
 dms-shell

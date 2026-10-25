@@ -34,13 +34,14 @@ rime-wanxiang-gram-zh-hans
 # Candidate window theme (classicui.conf pins the latte/mocha blue variants).
 catppuccin-fcitx5-git
 
-# Audio, network, Bluetooth.
+# Audio, network, Bluetooth. The NM/BlueZ daemons are shared by every
+# variant; their tray applets are shell-specific (see desktop-*.txt):
+# niri-quickshell has no native widgets and shows them as tray items,
+# while Noctalia and DMS ship their own and would show them twice.
 pipewire
 pipewire-pulse
 wireplumber
 networkmanager
-network-manager-applet
-blueman
 bluez
 bluez-utils
 

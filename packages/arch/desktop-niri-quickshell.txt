@@ -9,3 +9,9 @@ polkit-gnome
 # Quickshell native matcher build.
 cmake
 pkgconf
+
+# No native network/Bluetooth widgets here: the bar only renders
+# StatusNotifier tray items (Bar.qml name-matches the nm-applet/blueman
+# icons), so the classic applets provide those controls.
+network-manager-applet
+blueman
