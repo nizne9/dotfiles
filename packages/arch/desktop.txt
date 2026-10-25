@@ -106,15 +106,12 @@ nutstore-experimental
 # Knowledge tools.
 obsidian
 zotero
-cherry-studio-bin
 pdfcraft-bin
 
 # IDEs and heavy dev GUIs.
 visual-studio-code-bin
 cursor-bin
-android-studio
 android-tools
-flutter-bin
 
 # Session entry, remote access, media.
 greetd-tuigreet

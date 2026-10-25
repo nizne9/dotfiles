@@ -66,4 +66,3 @@ boring-bin
 terminus-font
 smartmontools
 usbutils
-pwdsafety-git
