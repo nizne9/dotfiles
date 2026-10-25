@@ -70,7 +70,10 @@ ttf-sarasa-gothic
 # real MS family names for Office document fidelity in WPS/WeChat, and
 # typst typography faces.
 ttf-lxgw-wenkai
-ttf-lxgw-wenkai-mono
+# No ttf-lxgw-wenkai-mono in AUR: upstream's bundled tar.gz ships the Mono
+# family and the AUR PKGBUILD installs *.ttf wholesale, so the entry above
+# already covers it. archlinuxcn does split it out (ttf-lxgw-wenkai-mono);
+# restore the entry if that repo is ever enabled here.
 ttf-lxgw-wenkai-screen
 ttf-ms-win11-auto
 ttf-ms-win11-auto-zh_cn
