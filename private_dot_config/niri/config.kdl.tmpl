@@ -91,49 +91,41 @@ input {
     // focus-follows-mouse max-scroll-amount="0%"
 }
 
-// You can configure outputs by their name, which you can find
-// by running `niri msg outputs` while inside a niri instance.
-// The built-in laptop monitor is usually called "eDP-1".
-// Find more information on the wiki:
+// Output configuration is split in two:
+//   - eDP-1 (internal panel) is declared here as the static fallback, also
+//     covering the brief moment before kanshi applies a profile at login.
+//   - External outputs (DP-1, HDMI-A-1) are owned exclusively by kanshi,
+//     which swaps profiles based on the connected output set; see
+//     ~/.config/kanshi/config. Do not add external output blocks here:
+//     a kanshi apply replaces niri's in-memory output config wholesale, so
+//     duplicate blocks here silently drift and get overwritten anyway.
+// Output names: `niri msg outputs`. Wiki:
 // https://yalter.github.io/niri/Configuration:-Outputs
-// Remember to uncomment the node by removing "/-"!
 output "eDP-1" {
-    mode "2560x1600@59.994"
+    // The refresh rate must match `niri msg outputs` exactly, three decimals.
+    mode "2560x1600@60.000"
     scale 1.75
     position x=0 y=0
     focus-at-startup
 }
 
-output "DP-1" {
-    // Uncomment this line to disable this output.
-    // off
-
-    // Resolution and, optionally, refresh rate of the output.
-    // The format is "<width>x<height>" or "<width>x<height>@<refresh rate>".
-    // If the refresh rate is omitted, niri will pick the highest refresh rate
-    // for the resolution.
-    // If the mode is omitted altogether or is invalid, niri will pick one automatically.
-    // Run `niri msg outputs` while inside a niri instance to list all outputs and their modes.
-    mode "3840x2160@60.000"
-
-    // You can use integer or fractional scale, for example use 1.5 for 150% scale.
-    scale 2.0
-
-    // Transform allows to rotate the output counter-clockwise, valid values are:
-    // normal, 90, 180, 270, flipped, flipped-90, flipped-180 and flipped-270.
-    transform "normal"
-
-    // Position of the output in the global coordinate space.
-    // This affects directional monitor actions like "focus-monitor-left", and cursor movement.
-    // The cursor can only move between directly adjacent outputs.
-    // Output scale and rotation has to be taken into account for positioning:
-    // outputs are sized in logical, or scaled, pixels.
-    // For example, a 3840×2160 output with scale 2.0 will have a logical size of 1920×1080,
-    // so to put another output directly adjacent to it on the right, set its x to 1920.
-    // If the position is unset or results in an overlap, the output is instead placed
-    // automatically.
-    position x=1462 y=0
+// Both external outputs are driven by the RTX 5060 Laptop GPU (open
+// driver). Its damage-tracking/synchronization interaction with Smithay
+// causes localized tearing on scroll, animation and video playback while
+// the AMD-driven internal panel is unaffected:
+//   https://github.com/niri-wm/niri/issues/2597
+// A/B verdict (2026-11-05): wait-for-frame-completion-before-queueing
+// eliminates the tearing; restrict-primary-scanout and disable-direct-
+// scanout did not help, so this is a frame-timing bug, not a scanout one.
+// The marker block is managed by ~/.local/bin/niri-debug-ab (local, not
+// in chezmoi) so the workaround can be re-tested after NVIDIA driver
+// updates; niri hot-reloads on save, no re-login needed.
+// @@niri-debug-ab@@ BEGIN
+debug {
+    // state: frame
+    wait-for-frame-completion-before-queueing
 }
+// @@niri-debug-ab@@ END
 
 cursor {
     xcursor-theme "Bibata-Modern-Classic"
