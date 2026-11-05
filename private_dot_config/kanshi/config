@@ -1,52 +1,97 @@
 # kanshi output profile manager
 # See kanshi(5) for syntax.
-# Profiles are matched by the set of connected outputs.
-# Each profile is self-contained: explicit mode/scale/position so kanshi
-# can apply it correctly without depending on niri's defaults.
 #
-# Output identifiers use connector names (eDP-1, DP-1) which are stable
-# for a laptop with a single dock. If you start using multiple docks or
-# multiple external DP outputs, switch to EDID identifiers:
-#   output "Manufacturer Model Serial" { ... }
-# Get EDID strings via `niri msg outputs`.
+# Structure:
+#   Global `output` directives hold the per-connector invariants (mode,
+#   scale, transform). They are merged into every profile that mentions
+#   the same output (fields a profile doesn't set are inherited), so each
+#   profile below only declares which outputs are present and positions,
+#   which are inherently combination-specific.
+#
+# Hardware: two identical Lecoo M2721UL 27" 4K panels (600x330 mm visible),
+# one kept landscape on the native HDMI connector, one pivoted to portrait
+# on the USB-C dock's DisplayPort channel. The stock stands pivot about the
+# panel center, so profiles center-align the shorter screens against the
+# 1920 px-tall portrait output (y = (1920 - own height) / 2).
+#
+# Position x values include niri's 1 px inter-output gap: at fractional
+# scale niri rounds the internal size up (eDP-1 is 1463x915 internally,
+# 1462x914 over IPC), and an edge-touching explicit position is rejected as
+# an overlap with automatic-placement fallback. The values below are the
+# same coordinates niri's automatic placement computes (1463, then 3383).
+#
+# Matching is exact on the set of connected outputs (kanshi(1)); the four
+# profiles cover every combination this laptop sees:
+#   laptop         {eDP-1}
+#   docked-dp1     {eDP-1, DP-1}
+#   docked-hdmi1   {eDP-1, HDMI-A-1}
+#   docked-triple  {eDP-1, DP-1, HDMI-A-1}
+#
+# Connector names are stable for this machine (one eDP panel, one DP and
+# one HDMI on the dock). If the dock topology changes, switch to EDID
+# identifiers with optional globs, e.g.:
+#   output "Lectron Company Ltd LECOO M2721UL *" { ... }
+# Get the exact strings via `niri msg outputs`.
+#
+# Lid close needs no profile: niri disables the internal panel itself
+# while external outputs are connected (its built-in lid handling), and
+# logind's HandleLidSwitchDocked=ignore keeps the session alive. For a
+# forced internal-off profile instead, use `output "eDP-1" disable`.
 
-# Laptop only: just the internal screen
+# --- Per-connector invariants -------------------------------------------
+
+output "eDP-1" {
+	mode 2560x1600@60Hz
+	scale 1.75
+	position 0,0
+}
+
+# USB-C dock channel; this panel lives in portrait for code/document
+# reading. 90 = counter-clockwise, verified against the physical panel.
+output "DP-1" {
+	mode 3840x2160@60Hz
+	scale 2.0
+	transform 90
+}
+
+# Native HDMI channel; landscape.
+output "HDMI-A-1" {
+	mode 3840x2160@60Hz
+	scale 2.0
+}
+
+# --- Profiles ------------------------------------------------------------
+
+# Mobile: internal panel only; all settings come from the global default.
 profile "laptop" {
-	output "eDP-1" {
-		enable
-		mode 2560x1600@60Hz
-		scale 1.75
-		position 0,0
-		transform normal
-	}
+	output "eDP-1"
 }
 
-# Docked: internal on left, external DP-1 4K on right
+# Docked over DisplayPort: internal panel + the portrait panel.
+# Portrait logical size is 1080x1920; center the 914 px-tall laptop
+# screen against it: y = (1920 - 914) / 2 = 503.
 profile "docked-dp1" {
-	output "eDP-1" {
-		enable
-		mode 2560x1600@60Hz
-		scale 1.75
-		position 0,0
-		transform normal
-	}
-	output "DP-1" {
-		enable
-		mode 3840x2160@60Hz
-		scale 2.0
-		position 1462,0
-		transform normal
-	}
+	output "eDP-1" position 0,503
+	output "DP-1" position 1463,0
 }
 
-# Alternative: docked with internal screen off (uncomment to use)
-# profile "docked-dp1-only" {
-# 	output "eDP-1" disable
-# 	output "DP-1" {
-# 		enable
-# 		mode 3840x2160@60Hz
-# 		scale 2.0
-# 		position 0,0
-# 		transform normal
-# 	}
-# }
+# Docked over HDMI only: internal panel + the landscape panel.
+# Center the 914 px laptop screen against the 1080 px external:
+# y = (1080 - 914) / 2 = 83.
+profile "docked-hdmi1" {
+	output "eDP-1" position 0,83
+	output "HDMI-A-1" position 1463,0
+}
+
+# Full desk, left to right: laptop -> landscape HDMI -> portrait DP.
+# x follows niri's own auto-placement rule (right edge of the previous
+# mapped geometry): eDP internal width rounds up to 1463, so HDMI starts
+# at 1463; the landscape 4K panel is 1920 logical px wide at scale 2.0,
+# so its right edge is 1463 + 1920 = 3383 and the portrait panel starts
+# there. Vertical: HDMI centers at y = (1920 - 1080) / 2 = 420,
+#                eDP  centers at y = (1920 - 914)  / 2 = 503.
+profile "docked-triple" {
+	output "eDP-1" position 0,503
+	output "HDMI-A-1" position 1463,420
+	output "DP-1" position 3383,0
+}
