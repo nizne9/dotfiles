@@ -20,18 +20,16 @@
 # an overlap with automatic-placement fallback. The values below are the
 # same coordinates niri's automatic placement computes (1463, then 3383).
 #
-# Matching is exact on the set of connected outputs (kanshi(1)); the four
-# profiles cover every combination this laptop sees:
+# Matching is exact on the set of connected outputs (kanshi(1)); the desk
+# profiles cover the original monitor combinations:
 #   laptop         {eDP-1}
 #   docked-dp1     {eDP-1, DP-1}
 #   docked-hdmi1   {eDP-1, HDMI-A-1}
 #   docked-triple  {eDP-1, DP-1, HDMI-A-1}
 #
-# Connector names are stable for this machine (one eDP panel, one DP and
-# one HDMI on the dock). If the dock topology changes, switch to EDID
-# identifiers with optional globs, e.g.:
-#   output "Lectron Company Ltd LECOO M2721UL *" { ... }
-# Get the exact strings via `niri msg outputs`.
+# External monitors match their EDID identity so connecting a different
+# model to the same port cannot inherit an incompatible mode or rotation.
+# Get identifiers via `niri msg outputs`.
 #
 # Lid close needs no profile: niri disables the internal panel itself
 # while external outputs are connected (its built-in lid handling), and
@@ -48,16 +46,24 @@ output "eDP-1" {
 
 # USB-C dock channel; this panel lives in portrait for code/document
 # reading. 90 = counter-clockwise, verified against the physical panel.
-output "DP-1" {
+output "Lectron Company Ltd LECOO M2721UL GG1VL994" {
 	mode 3840x2160@60Hz
 	scale 2.0
 	transform 90
 }
 
 # Native HDMI channel; landscape.
-output "HDMI-A-1" {
+output "Lectron Company Ltd LECOO M2721UL GG1VN556" {
 	mode 3840x2160@60Hz
 	scale 2.0
+}
+
+# N27E at the second desk. Its reported serial is generic, so this
+# identifier distinguishes the model but not multiple identical units.
+output "Lectron Company Ltd N27E FFFFFFFF" {
+	mode 1920x1080@144Hz
+	scale 1.0
+	transform normal
 }
 
 # --- Profiles ------------------------------------------------------------
@@ -72,7 +78,7 @@ profile "laptop" {
 # screen against it: y = (1920 - 914) / 2 = 503.
 profile "docked-dp1" {
 	output "eDP-1" position 0,503
-	output "DP-1" position 1463,0
+	output "Lectron Company Ltd LECOO M2721UL GG1VL994" position 1463,0
 }
 
 # Docked over HDMI only: internal panel + the landscape panel.
@@ -80,7 +86,7 @@ profile "docked-dp1" {
 # y = (1080 - 914) / 2 = 83.
 profile "docked-hdmi1" {
 	output "eDP-1" position 0,83
-	output "HDMI-A-1" position 1463,0
+	output "Lectron Company Ltd LECOO M2721UL GG1VN556" position 1463,0
 }
 
 # Full desk, left to right: laptop -> landscape HDMI -> portrait DP.
@@ -92,6 +98,12 @@ profile "docked-hdmi1" {
 #                eDP  centers at y = (1920 - 914)  / 2 = 503.
 profile "docked-triple" {
 	output "eDP-1" position 0,503
-	output "HDMI-A-1" position 1463,420
-	output "DP-1" position 3383,0
+	output "Lectron Company Ltd LECOO M2721UL GG1VN556" position 1463,420
+	output "Lectron Company Ltd LECOO M2721UL GG1VL994" position 3383,0
+}
+
+# Second desk: laptop on the left, landscape N27E on the right.
+profile "docked-n27e" {
+	output "eDP-1" position 0,83
+	output "Lectron Company Ltd N27E FFFFFFFF" position 1463,0
 }
