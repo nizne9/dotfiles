@@ -39,6 +39,8 @@
 # --- Per-connector invariants -------------------------------------------
 
 output "eDP-1" {
+	# Safe initial mode; niri-panel-refresh.service reconciles to 240 Hz
+	# on external power or 60 Hz on battery after profile changes.
 	mode 2560x1600@60Hz
 	scale 1.75
 	position 0,0
