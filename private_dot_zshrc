@@ -149,6 +149,13 @@ source ${ZIM_HOME}/init.zsh
 # }}} End configuration added by Zim Framework install
 
 
+# pkgfile: suggest packages that provide a missing command. Database is
+# kept fresh by pkgfile-update.timer. Sourced after zim init so no module
+# can override the handler.
+if [[ -r /usr/share/doc/pkgfile/command-not-found.zsh ]]; then
+  source /usr/share/doc/pkgfile/command-not-found.zsh
+fi
+
 # fnm
 FNM_PATH="$HOME/.local/share/fnm"
 if [[ -d "$FNM_PATH" ]]; then

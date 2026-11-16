@@ -23,6 +23,8 @@ go
 lazygit
 lsd
 nodejs
+# Backs the command_not_found_handler sourced in ~/.zshrc.
+pkgfile
 ripgrep
 tldr
 yazi
