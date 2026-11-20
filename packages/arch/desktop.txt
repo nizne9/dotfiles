@@ -1,8 +1,8 @@
 # Wayland session and desktop shell.
-# niri-shm-sharing is the compositor. quickshell is the engine for the
-# niri-quickshell and Dux Shell variants; Noctalia v5 is native and does not
-# need it.
-niri-shm-sharing
+# niri itself comes from the extra repo and is installed explicitly (it also
+# owns the ScreenCast/Screenshot portals now, so no external sharing helper).
+# quickshell is the engine for the niri-quickshell and Dux Shell variants;
+# Noctalia v5 is native and does not need it.
 quickshell
 foot
 foot-terminfo
@@ -67,17 +67,14 @@ ttf-firacode-nerd
 ttf-lxgw-wenkai-gb
 ttf-sarasa-gothic
 
-# Rendering-environment fonts beyond the aliases: full LXGW family variants,
-# real MS family names for Office document fidelity in WPS/WeChat, and
-# typst typography faces.
+# Rendering-environment fonts beyond the aliases: full LXGW family variants
+# and typst typography faces.
 ttf-lxgw-wenkai
 # No ttf-lxgw-wenkai-mono in AUR: upstream's bundled tar.gz ships the Mono
 # family and the AUR PKGBUILD installs *.ttf wholesale, so the entry above
 # already covers it. archlinuxcn does split it out (ttf-lxgw-wenkai-mono);
 # restore the entry if that repo is ever enabled here.
 ttf-lxgw-wenkai-screen
-ttf-ms-win11-auto
-ttf-ms-win11-auto-zh_cn
 ttf-zhuque-fangsong-bin
 otf-libertinus
 otf-ysabeau-git
@@ -107,11 +104,9 @@ nutstore-experimental
 # Knowledge tools.
 obsidian
 zotero
-pdfcraft-bin
 
 # IDEs and heavy dev GUIs.
 visual-studio-code-bin
-cursor-bin
 android-tools
 
 # Session entry, remote access, media.
@@ -121,4 +116,3 @@ moonlight-qt
 remmina
 freerdp
 seahorse
-zcode-bin

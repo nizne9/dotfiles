@@ -32,8 +32,8 @@ zellij
 
 # AI coding assistants and CLIs.
 claude-code
-openai-codex-bin
-opencode-bin
+openai-codex
+opencode
 cc-switch-cli
 
 # Archiving and downloads.
