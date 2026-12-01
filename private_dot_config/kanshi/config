@@ -60,6 +60,12 @@ output "Lectron Company Ltd LECOO M2721UL GG1VN556" {
 	scale 2.0
 }
 
+# Additional HDMI landscape panel.
+output "Lectron Company Ltd LECOO M2721UL GG1VL859" {
+	mode 3840x2160@59.997Hz
+	scale 2.0
+}
+
 # N27E at the second desk. Its reported serial is generic, so this
 # identifier distinguishes the model but not multiple identical units.
 output "Lectron Company Ltd N27E FFFFFFFF" {
@@ -89,6 +95,11 @@ profile "docked-dp1" {
 profile "docked-hdmi1" {
 	output "eDP-1" position 0,83
 	output "Lectron Company Ltd LECOO M2721UL GG1VN556" position 1463,0
+}
+
+profile "docked-hdmi-gg1vl859" {
+	output "eDP-1" position 0,0
+	output "Lectron Company Ltd LECOO M2721UL GG1VL859" position 1463,0
 }
 
 # Full desk, left to right: laptop -> landscape HDMI -> portrait DP.
