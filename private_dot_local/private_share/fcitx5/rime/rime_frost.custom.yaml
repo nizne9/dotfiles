@@ -1,8 +1,7 @@
 patch:
   # Dictionary packs compiled alongside the main dict (Rime DictionaryPack
-  # mechanism). moegirl ships as rime-pinyin-moegirl; zhwiki and web-slang
-  # are the official rime-format releases from felixonmars' repo, kept as
-  # unmanaged runtime data in this directory.
+  # mechanism). All three ship as system rime-data packages in
+  # /usr/share/rime-data/ (rime-pinyin-moegirl and rime-pinyin-zhwiki).
   translator/packs:
     - moegirl
     - zhwiki

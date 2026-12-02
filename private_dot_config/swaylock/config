@@ -25,6 +25,6 @@ font=Inter
 font-size=24
 indicator-radius=120
 indicator-thickness=8
-indicator-idle-visible=1
-indicator-caps-lock=1
-show-failed-attempts=1
+indicator-idle-visible
+indicator-caps-lock
+show-failed-attempts
