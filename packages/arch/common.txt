@@ -23,10 +23,14 @@ go
 lazygit
 lsd
 nodejs
+# Required by Mason to install Node-based LSP servers and formatters.
+npm
 # Backs the command_not_found_handler sourced in ~/.zshrc.
 pkgfile
 ripgrep
 tldr
+# Required by nvim-treesitter (main branch) to compile Treesitter parsers.
+tree-sitter-cli
 yazi
 zellij
 

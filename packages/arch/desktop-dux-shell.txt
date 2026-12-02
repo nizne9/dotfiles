@@ -1,10 +1,10 @@
 # Packages only needed by the Dux Shell variant (formerly DankMaterialShell).
-# Idle/lock, polkit agent, notifications and clipboard management are owned
-# by the shell itself.
-# Still named dms-shell in Arch repos as of 2026-10; watch for a dux-shell
-# rename when 2.x lands.
+# Idle/lock, polkit agent and notifications are owned by the shell itself.
+# extra/dux-shell 2.x depends on quickshell directly and replaces dms-shell;
+# clipboard history is fed via wl-paste + cliphist in shell-dux-shell.kdl.
 #
-# Deliberately no network-manager-applet/blueman: like Noctalia, DMS ships
-# its own network and Bluetooth widgets, so the tray applets would show
-# everything twice.
-dms-shell
+# Deliberately no network-manager-applet/blueman: like Noctalia, Dux Shell
+# ships its own network and Bluetooth widgets, so the tray applets would
+# show everything twice.
+dux-shell
+cliphist

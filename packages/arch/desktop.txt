@@ -1,9 +1,8 @@
 # Wayland session and desktop shell.
-# niri itself comes from the extra repo and is installed explicitly (it also
-# owns the ScreenCast/Screenshot portals now, so no external sharing helper).
-# quickshell is the engine for the niri-quickshell and Dux Shell variants;
-# Noctalia v5 is native and does not need it.
-quickshell
+# niri owns ScreenCast/Screenshot portals now (no external sharing helper);
+# pacman -Qq niri is also satisfied by niri-git via Provides. Shell engines
+# (quickshell, noctalia, dux-shell) live in desktop-<variant>.txt.
+niri
 foot
 foot-terminfo
 kanshi
@@ -12,8 +11,9 @@ solaar
 xwayland-satellite
 
 # Portals, authentication, secrets.
-# The polkit agent itself is shell-specific: niri-quickshell spawns
-# polkit-gnome, Dux Shell ships its own (see desktop-*.txt).
+# The polkit agent itself is shell-specific: niri-quickshell and noctalia
+# currently spawn polkit-gnome (Noctalia 5.6+ also ships an optional built-in
+# shell.polkit_agent), while Dux Shell ships its own (see desktop-*.txt).
 xdg-desktop-portal-gnome
 xdg-desktop-portal-gtk
 gnome-keyring
@@ -25,9 +25,9 @@ fcitx5-gtk
 fcitx5-qt
 fcitx5-rime
 rime-frost-git
-# Packs referenced by rime_frost.custom.yaml: moegirl, zhwiki, web-slang
-# all ship as packages in rime-data form (moegirl from AUR, zhwiki family
-# from the official extra repo).
+# Packs referenced by rime_frost.custom.yaml: rime-pinyin-zhwiki (official
+# extra repo) ships both zhwiki and web-slang; rime-pinyin-moegirl and
+# rime-wanxiang-gram-zh-hans come from archlinuxcn or AUR.
 rime-pinyin-moegirl
 rime-pinyin-zhwiki
 rime-wanxiang-gram-zh-hans
@@ -46,7 +46,9 @@ bluez
 bluez-utils
 
 # Clipboard, screenshots, media.
-cliphist
+# cliphist is shell-specific (needed by niri-quickshell and dux-shell;
+# Noctalia v5 owns clipboard history natively). wl-clipboard stays shared
+# for CLI/Neovim clipboard integration.
 wl-clipboard
 # Screenshot annotation; kept as a manual-use tool (swappy dropped as the
 # redundant twin).
@@ -69,11 +71,11 @@ ttf-sarasa-gothic
 
 # Rendering-environment fonts beyond the aliases: full LXGW family variants
 # and typst typography faces.
+# archlinuxcn splits Mono out of ttf-lxgw-wenkai into ttf-lxgw-wenkai-mono
+# (whereas the AUR PKGBUILD bundles both). Keeping ttf-lxgw-wenkai-mono here
+# ensures Mono is installed whenever archlinuxcn is enabled.
 ttf-lxgw-wenkai
-# No ttf-lxgw-wenkai-mono in AUR: upstream's bundled tar.gz ships the Mono
-# family and the AUR PKGBUILD installs *.ttf wholesale, so the entry above
-# already covers it. archlinuxcn does split it out (ttf-lxgw-wenkai-mono);
-# restore the entry if that repo is ever enabled here.
+ttf-lxgw-wenkai-mono
 ttf-lxgw-wenkai-screen
 ttf-zhuque-fangsong-bin
 otf-libertinus

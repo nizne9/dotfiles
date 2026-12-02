@@ -6,8 +6,10 @@
 # snapshot — so no reason to build from source.
 # noctalia-greeter pairs with greetd for a visually coherent login screen
 # (greetd-tuigreet from the common desktop list stays as fallback).
-# The polkit authentication agent is NOT shipped upstream, so this variant
-# spawns polkit-gnome like the niri-quickshell one.
+# Noctalia 5.6.0+ ships a built-in shell.polkit_agent (currently disabled in
+# favor of polkit-gnome). If enabled in Noctalia settings later, disable the
+# polkit-gnome spawn in shell-noctalia.kdl and drop polkit-gnome here to avoid
+# running two polkit authentication agents simultaneously.
 noctalia
 noctalia-greeter
 polkit-gnome

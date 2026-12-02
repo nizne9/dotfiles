@@ -7,12 +7,14 @@ set -euo pipefail
 # os-release, not a profile choice; distros without a directory here skip
 # package management entirely.
 
-# Re-run when any list changes.
+# Re-run when any list applicable to this host changes.
 # core-packages: {{ include "packages/core.txt" | sha256sum }}
+{{- if eq (dig "osRelease" "id" "" .chezmoi) "arch" }}
 # arch-common-packages: {{ include "packages/arch/common.txt" | sha256sum }}
-{{- if eq (get . "machineRole") "desktop" }}
+{{-   if eq (get . "machineRole") "desktop" }}
 # arch-desktop-packages: {{ include "packages/arch/desktop.txt" | sha256sum }}
 # arch-shell-packages: {{ include (printf "packages/arch/desktop-%s.txt" (get . "desktopShell")) | sha256sum }}
+{{-   end }}
 {{- end }}
 
 source_dir={{ .chezmoi.sourceDir | quote }}
@@ -60,7 +62,7 @@ collect() {
   for list in "$@"; do
     while IFS= read -r pkg; do
       packages+=("$pkg")
-    done < <(grep -hE '^[^#[:space:]]' "$source_dir/$list")
+    done < <(awk 'NF && $1 !~ /^#/ {print $1}' "$source_dir/$list")
   done
 }
 
