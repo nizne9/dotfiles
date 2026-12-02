@@ -111,6 +111,7 @@ output "eDP-1" {
     focus-at-startup
 }
 
+{{- if eq .chezmoi.hostname "antares" }}
 // Both external outputs are driven by the RTX 5060 Laptop GPU (open
 // driver). Its damage-tracking/synchronization interaction with Smithay
 // causes localized tearing on scroll, animation and video playback while
@@ -128,6 +129,7 @@ debug {
     wait-for-frame-completion-before-queueing
 }
 // @@niri-debug-ab@@ END
+{{- end }}
 
 cursor {
     xcursor-theme "Bibata-Modern-Classic"
@@ -290,9 +292,11 @@ layout {
     }
 }
 
-// Session spawns live in the per-shell fragment included at the end of this
-// file (shell-<desktopShell>.kdl): the shell launcher, its helpers, and the
-// generic session daemons (foot server, solaar) all start from there.
+// Shared session daemons live here (niri appends spawn-at-startup across
+// includes). foot --server is socket-activated via foot-server.socket
+// (systemd user unit with UnsetEnvironment=SHLVL); shell launchers and
+// shell-specific helpers live in shell-<desktopShell>.kdl.
+spawn-at-startup "solaar" "--window=hide"
 
 // To run a shell command (with variables, pipes, etc.), use spawn-sh-at-startup:
 // spawn-sh-at-startup "qs -c ~/source/qs/MyAwesomeShell"
@@ -332,29 +336,6 @@ animations {
 // Find more information on the wiki:
 // https://yalter.github.io/niri/Configuration:-Window-Rules
 
-// Work around WezTerm's initial configure bug
-// by setting an empty default-column-width.
-window-rule {
-    // This regular expression is intentionally made as specific as possible,
-    // since this is the default config, and we want no false positives.
-    // You can get away with just app-id="wezterm" if you want.
-    match app-id=r#"^org\.wezfurlong\.wezterm$"#
-    default-column-width {}
-}
-
-// Open the Firefox picture-in-picture player as floating by default.
-window-rule {
-    // This app-id regular expression will work for both:
-    // - host Firefox (app-id is "firefox")
-    // - Flatpak Firefox (app-id is "org.mozilla.firefox")
-    match app-id=r#"firefox$"# title="^Picture-in-Picture$"
-    open-floating true
-}
-
-/-window-rule {
-    match app-id="Nutstore"
-}
-
 // Example: block out two password managers from screen capture.
 // (This example rule is commented out with a "/-" in front.)
 /-window-rule {
@@ -393,11 +374,6 @@ binds {
     // The launcher and locker binds are shell-specific and live in the
     // per-shell fragment included at the end of this file.
     Mod+T hotkey-overlay-title="Open a Terminal: foot" { spawn "footclient"; }
-
-    // Use spawn-sh to run a shell command. Do this if you need pipes, multiple commands, etc.
-    // Note: the entire command goes as a single argument. It's passed verbatim to `sh -c`.
-    // For example, this is a standard bind to toggle the screen reader (orca).
-    Super+Alt+S allow-when-locked=true hotkey-overlay-title=null { spawn-sh "pkill orca || exec orca"; }
 
     // Example volume keys mappings for PipeWire & WirePlumber.
     // The allow-when-locked=true property makes them work even when the session is locked.

@@ -3,6 +3,8 @@ Description=Kanshi - dynamic output configuration for Wayland
 Documentation=man:kanshi(1) man:kanshi(5)
 PartOf=graphical-session.target
 After=graphical-session.target
+Requisite=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
 
 [Service]
 Type=simple

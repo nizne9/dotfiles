@@ -21,27 +21,36 @@
 # same coordinates niri's automatic placement computes (1463, then 3383).
 #
 # Matching is exact on the set of connected outputs (kanshi(1)); the desk
-# profiles cover the original monitor combinations:
-#   laptop         {eDP-1}
-#   docked-dp1     {eDP-1, DP-1}
-#   docked-hdmi1   {eDP-1, HDMI-A-1}
-#   docked-triple  {eDP-1, DP-1, HDMI-A-1}
+# profiles cover the known monitor combinations, followed by wildcard
+# fallbacks for arbitrary projectors/external monitors:
+#   laptop               {eDP-1}
+#   docked-dp1           {eDP-1, DP-1}
+#   docked-hdmi1         {eDP-1, HDMI-A-1 (GG1VN556)}
+#   docked-hdmi-gg1vl859 {eDP-1, HDMI-A-1 (GG1VL859)}
+#   docked-triple        {eDP-1, DP-1, HDMI-A-1}
+#   docked-n27e          {eDP-1, N27E}
+#   fallback-external    {eDP-1, ...*}
+#   fallback-any         {...*}
 #
 # External monitors match their EDID identity so connecting a different
 # model to the same port cannot inherit an incompatible mode or rotation.
 # Get identifiers via `niri msg outputs`.
 #
-# Lid close needs no profile: niri disables the internal panel itself
-# while external outputs are connected (its built-in lid handling), and
-# logind's HandleLidSwitchDocked=ignore keeps the session alive. For a
-# forced internal-off profile instead, use `output "eDP-1" disable`.
+# Lid close caveat: niri disables the internal panel itself when closing
+# the lid while external outputs are connected (with logind's
+# HandleLidSwitchDocked=ignore). However, eDP-1 remains a connected head,
+# so hotplugging another monitor or running `kanshictl reload` while closed
+# will re-apply a matching profile and implicitly re-enable eDP-1. If you
+# hotplug while docked closed, define an explicit clamshell profile with
+# `output "eDP-1" disable` and switch to it via `kanshictl switch`.
 
 # --- Per-connector invariants -------------------------------------------
 
 output "eDP-1" {
-	# Safe initial mode; niri-panel-refresh.service reconciles to 240 Hz
-	# on external power or 60 Hz on battery after profile changes.
-	mode 2560x1600@60Hz
+	# Refresh rate is managed dynamically by niri-panel-refresh.service
+	# (high refresh on external power, 60 Hz on battery) with niri's
+	# config.kdl providing the initial fallback mode. Omitting `mode`
+	# here keeps kanshi from forcing a 60 Hz downgrade/flicker on hotplug.
 	scale 1.75
 	position 0,0
 }
@@ -97,8 +106,10 @@ profile "docked-hdmi1" {
 	output "Lectron Company Ltd LECOO M2721UL GG1VN556" position 1463,0
 }
 
+# Additional HDMI landscape panel (same 1080 logical px height):
+# center-align eDP-1 identically to docked-hdmi1 (y = 83).
 profile "docked-hdmi-gg1vl859" {
-	output "eDP-1" position 0,0
+	output "eDP-1" position 0,83
 	output "Lectron Company Ltd LECOO M2721UL GG1VL859" position 1463,0
 }
 
@@ -119,4 +130,16 @@ profile "docked-triple" {
 profile "docked-n27e" {
 	output "eDP-1" position 0,83
 	output "Lectron Company Ltd N27E FFFFFFFF" position 1463,0
+}
+
+# Catch-all fallbacks for unknown monitors/projectors or unlisted monitor
+# combinations: reset eDP-1 to origin (preventing stale vertical offsets
+# from earlier multi-monitor profiles) and let niri auto-place the rest.
+profile "fallback-external" {
+	output "eDP-1" position 0,0
+	...output "*"
+}
+
+profile "fallback-any" {
+	...output "*"
 }

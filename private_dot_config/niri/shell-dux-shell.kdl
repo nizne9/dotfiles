@@ -1,10 +1,9 @@
 // Dux Shell (formerly DankMaterialShell) integration.
 //
-// Identifiers below verified against duxlabs.dev/docs/dms/compositors as of
-// 2026-10: after the 2.0 "Dux" rebrand the CLI binary, the user unit and the
-// niri fragment paths are still "dms" (Arch extra still ships dms-shell 1.x).
-// Re-check with `dms doctor` and the compositors doc when dux-shell 2.x
-// reaches the repos, and update this fragment if identifiers move to "dux".
+// Arch extra now ships dux-shell 2.x (desktop ID dev.duxlabs.shell.desktop),
+// while the CLI binary, the systemd user unit, and the niri fragment paths
+// are still "dms" / "dms.service". Re-check with `dms doctor` and the
+// compositors doc if upstream renames the CLI or unit in a later release.
 //
 // One-time setup on this machine (deliberately not chezmoi-managed, the Dux
 // CLI owns its unit):
@@ -19,12 +18,10 @@ include optional=true "dms/layout.kdl"
 include optional=true "dms/alttab.kdl"
 include optional=true "dms/binds.kdl"
 
-// Generic session spawns (the niri-quickshell fragment carries its own copy).
-spawn-at-startup "foot" "--server"
-spawn-at-startup "solaar" "--window=hide"
-
-// Feed the Dux clipboard manager's history (per the compositors doc).
-spawn-sh-at-startup "exec wl-paste --watch cliphist store"
+// Feed the Dux clipboard manager's history: split text and image watchers and
+// skip password-manager offers marked sensitive (fail-closed if listing fails).
+spawn-sh-at-startup r#"exec wl-paste --type text --watch sh -c 'types=$(wl-paste --list-types 2>/dev/null) || exit 0; printf "%s" "$types" | grep -qi x-kde-passwordmanagerhint && exit 0; exec cliphist store'"#
+spawn-sh-at-startup r#"exec wl-paste --type image --watch sh -c 'types=$(wl-paste --list-types 2>/dev/null) || exit 0; printf "%s" "$types" | grep -qi x-kde-passwordmanagerhint && exit 0; exec cliphist store'"#
 
 binds {
     Mod+Space hotkey-overlay-title="Open Launcher" { spawn "dms" "ipc" "call" "spotlight" "toggle"; }
@@ -35,4 +32,4 @@ binds {
 
 // TODO when adopting dux-shell 2.x: add the recommended layer-rule placing
 // the "quickshell" namespace in the overview backdrop, and the floating
-// window rule for app-id "com.danklinux.dms" (syntax: compositors doc).
+// window rule for app-id "dev.duxlabs.shell" (syntax: compositors doc).

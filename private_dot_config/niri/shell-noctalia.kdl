@@ -1,17 +1,17 @@
 // Noctalia v5 integration — a native Wayland + GLES shell (the
 // Quickshell-based v4 is archived upstream). Binds and rules below follow
-// the official niri compositor guide (docs.noctalia.dev) verbatim,
-// cross-checked against extra/noctalia 5.3.0; start is a plain spawn per
-// the guide (no systemd unit involved).
+// the official niri compositor guide (docs.noctalia.dev), cross-checked
+// against extra/noctalia 5.6.0; start is a plain spawn per the guide
+// (no systemd unit involved).
 //
 // Noctalia owns bar/dock/launcher, notifications, clipboard history, OSD,
-// lock screen and idle behavior; the polkit agent is not included upstream,
-// so this fragment spawns polkit-gnome, mirroring niri-quickshell.
+// lock screen and idle behavior. Noctalia 5.6.0 also includes an optional
+// built-in polkit agent (`shell.polkit_agent`, disabled by default); we
+// continue spawning polkit-gnome here — remove the line below if you enable
+// Noctalia's built-in agent in settings to avoid running two polkit agents.
 
 spawn-at-startup "noctalia"
-spawn-at-startup "foot" "--server"
 spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
-spawn-at-startup "solaar" "--window=hide"
 
 // Allows notification actions and window activation from Noctalia
 // (per the compositor guide).
@@ -28,26 +28,25 @@ window-rule {
 }
 
 binds {
-    Mod+Space hotkey-overlay-title="Open Launcher" { spawn-sh "noctalia msg panel-toggle launcher"; }
-    Mod+S hotkey-overlay-title="Control Center" { spawn-sh "noctalia msg panel-toggle control-center"; }
-    Mod+Comma hotkey-overlay-title="Noctalia Settings" { spawn-sh "noctalia msg settings-toggle"; }
-    Mod+Alt+V hotkey-overlay-title="Open Clipboard History" { spawn-sh "noctalia msg panel-toggle clipboard"; }
-    Super+Alt+L hotkey-overlay-title="Lock the Screen" { spawn-sh "noctalia msg session lock"; }
-    Alt+Tab { spawn-sh "noctalia msg window-switcher hold"; }
+    Mod+Space hotkey-overlay-title="Open Launcher" { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
+    Mod+S hotkey-overlay-title="Control Center" { spawn "noctalia" "msg" "panel-toggle" "control-center"; }
+    Mod+Shift+Comma hotkey-overlay-title="Noctalia Settings" { spawn "noctalia" "msg" "settings-toggle"; }
+    Mod+Alt+V hotkey-overlay-title="Open Clipboard History" { spawn "noctalia" "msg" "panel-toggle" "clipboard"; }
+    Mod+N hotkey-overlay-title="Open Notifications" { spawn "noctalia" "msg" "panel-toggle" "notification-history"; }
+    Super+Alt+L hotkey-overlay-title="Lock the Screen" { spawn "noctalia" "msg" "session" "lock"; }
+    Alt+Tab repeat=false { spawn "noctalia" "msg" "window-switcher" "hold"; }
 
     // Media keys route through Noctalia so its native OSD shows; these
     // override the common wpctl/brightnessctl binds (later keys win).
     // allow-when-locked keeps parity with the common binds' behaviour.
-    XF86AudioRaiseVolume  allow-when-locked=true { spawn-sh "noctalia msg volume-up"; }
-    XF86AudioLowerVolume  allow-when-locked=true { spawn-sh "noctalia msg volume-down"; }
-    XF86AudioMute         allow-when-locked=true { spawn-sh "noctalia msg volume-mute"; }
-    XF86MonBrightnessUp   allow-when-locked=true { spawn-sh "noctalia msg brightness-up"; }
-    XF86MonBrightnessDown allow-when-locked=true { spawn-sh "noctalia msg brightness-down"; }
+    XF86AudioRaiseVolume  allow-when-locked=true { spawn "noctalia" "msg" "volume-up"; }
+    XF86AudioLowerVolume  allow-when-locked=true { spawn "noctalia" "msg" "volume-down"; }
+    XF86AudioMute         allow-when-locked=true { spawn "noctalia" "msg" "volume-mute"; }
+    XF86MonBrightnessUp   allow-when-locked=true { spawn "noctalia" "msg" "brightness-up"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "noctalia" "msg" "brightness-down"; }
 }
 
 // TODO on first adoption (taste/per-machine choices, see the guide):
-//  - notifications-center toggle bind: the command is not in the docs;
-//    check `noctalia msg --help` and add a Mod+N bind
 //  - layer-rules: one of the three wallpaper/backdrop options, plus blur
 //    overrides for the noctalia-* namespaces (niri >= 26.04)
 //  - global rounded corners (geometry-corner-radius 20) — desktop-wide
