@@ -91,7 +91,8 @@ input {
     // focus-follows-mouse max-scroll-amount="0%"
 }
 
-// Output configuration is split in two:
+{{- if eq .chezmoi.hostname "antares" }}
+// Output configuration is split in two (antares-specific hardware):
 //   - eDP-1 (internal panel) is declared here as the static fallback, also
 //     covering the brief moment before kanshi applies a profile at login.
 //   - External outputs (DP-1, HDMI-A-1) are owned exclusively by kanshi,
@@ -111,7 +112,6 @@ output "eDP-1" {
     focus-at-startup
 }
 
-{{- if eq .chezmoi.hostname "antares" }}
 // Both external outputs are driven by the RTX 5060 Laptop GPU (open
 // driver). Its damage-tracking/synchronization interaction with Smithay
 // causes localized tearing on scroll, animation and video playback while

@@ -32,7 +32,7 @@ binds {
     Mod+S hotkey-overlay-title="Control Center" { spawn "noctalia" "msg" "panel-toggle" "control-center"; }
     Mod+Shift+Comma hotkey-overlay-title="Noctalia Settings" { spawn "noctalia" "msg" "settings-toggle"; }
     Mod+Alt+V hotkey-overlay-title="Open Clipboard History" { spawn "noctalia" "msg" "panel-toggle" "clipboard"; }
-    Mod+N hotkey-overlay-title="Open Notifications" { spawn "noctalia" "msg" "panel-toggle" "notification-history"; }
+    Mod+N hotkey-overlay-title="Open Notifications" { spawn "noctalia" "msg" "panel-toggle" "control-center" "notifications"; }
     Super+Alt+L hotkey-overlay-title="Lock the Screen" { spawn "noctalia" "msg" "session" "lock"; }
     Alt+Tab repeat=false { spawn "noctalia" "msg" "window-switcher" "hold"; }
 
