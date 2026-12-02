@@ -12,11 +12,23 @@ Singleton {
     property bool loading: false
     property bool _refreshPending: false
     property bool _selfCopy: false
+    readonly property string imageCacheDir: Quickshell.cachePath("clipboard-images")
 
     signal entryCopied(string entryId)
     signal entryDeleted(string entryId)
     signal historyCleared()
     signal operationFailed(string message)
+
+    function cleanupImageCache() {
+        if (imageCacheDir.length > 0 && imageCacheDir.endsWith("/clipboard-images"))
+            Quickshell.execDetached(["/usr/bin/rm", "-rf", "--", imageCacheDir]);
+    }
+
+    function removeCachedImage(entryId) {
+        const id = String(entryId || "");
+        if (/^\d+$/.test(id) && imageCacheDir.length > 0)
+            Quickshell.execDetached(["/usr/bin/rm", "-f", "--", imageCacheDir + "/" + id]);
+    }
 
     function parseEntry(line) {
         const raw = String(line || "");
@@ -50,7 +62,7 @@ Singleton {
             return;
         }
 
-        readProc.buffer = [];
+        readProc.lines = [];
         loading = true;
         readProc.running = true;
     }
@@ -59,8 +71,10 @@ Singleton {
         if (!entry || !/^\d+$/.test(String(entry.id || "")) || copyProc.running)
             return;
 
-        _selfCopy = true;
-        selfCopyReset.restart();
+        if (!entry.isImage) {
+            _selfCopy = true;
+            selfCopyReset.restart();
+        }
         copyProc.entryId = String(entry.id);
         copyProc.command = [
             "/usr/bin/bash", "-o", "pipefail", "-c",
@@ -85,7 +99,10 @@ Singleton {
             wipeProc.running = true;
     }
 
-    Component.onCompleted: refresh()
+    Component.onCompleted: {
+        cleanupImageCache();
+        refresh();
+    }
 
     Connections {
         target: Quickshell
@@ -116,19 +133,22 @@ Singleton {
 
     Process {
         id: readProc
-        property var buffer: []
+        property var lines: []
 
         command: ["cliphist", "list"]
         stdout: SplitParser {
-            onRead: line => readProc.buffer = readProc.buffer.concat([line])
+            onRead: line => {
+                if (readProc.lines.length < root.maxEntries)
+                    readProc.lines.push(line);
+            }
         }
 
         onExited: exitCode => {
             if (exitCode === 0) {
                 const parsed = [];
-                const limit = Math.min(readProc.buffer.length, root.maxEntries);
-                for (let i = 0; i < limit; i++) {
-                    const entry = root.parseEntry(readProc.buffer[i]);
+                const collected = readProc.lines;
+                for (let i = 0; i < collected.length; i++) {
+                    const entry = root.parseEntry(collected[i]);
                     if (entry)
                         parsed.push(entry);
                 }
@@ -137,6 +157,7 @@ Singleton {
                 root.operationFailed("Could not read clipboard history");
             }
 
+            readProc.lines = [];
             root.loading = false;
             if (root._refreshPending) {
                 root._refreshPending = false;
@@ -182,6 +203,7 @@ Singleton {
             rawEntry = "";
             stdinEnabled = true;
             if (exitCode === 0) {
+                root.removeCachedImage(deletedId);
                 root.entryDeleted(deletedId);
                 root.refresh();
             } else {
@@ -197,6 +219,7 @@ Singleton {
         onExited: exitCode => {
             if (exitCode === 0) {
                 root.entries = [];
+                root.cleanupImageCache();
                 root.historyCleared();
             } else {
                 root.operationFailed("Could not clear clipboard history");

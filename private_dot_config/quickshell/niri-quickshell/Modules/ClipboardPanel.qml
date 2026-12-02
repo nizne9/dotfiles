@@ -15,6 +15,8 @@ PanelWindow {
     property bool confirmClear: false
     property string statusMessage: ""
 
+    screen: Niri.focusedScreen
+
     anchors {
         top: true
         bottom: true
@@ -80,13 +82,14 @@ PanelWindow {
 
     onVisibleChanged: {
         if (visible) {
-            query = "";
-            search.text = "";
             selectedIndex = 0;
             confirmClear = false;
             statusMessage = "";
             ClipboardHistory.refresh();
-            refilter();
+            if (query.length > 0)
+                query = "";
+            else
+                refilter();
             Qt.callLater(() => search.forceActiveFocus());
         }
     }
@@ -186,8 +189,13 @@ PanelWindow {
                             selectedTextColor: Theme.background
                             font.family: Theme.fontFamily
                             font.pixelSize: 14
-                            text: panel.query
-                            onTextChanged: panel.query = text
+                            onTextEdited: panel.query = text
+
+                            Binding {
+                                target: search
+                                property: "text"
+                                value: panel.query
+                            }
 
                             Keys.onEscapePressed: {
                                 if (panel.confirmClear)
@@ -197,6 +205,15 @@ PanelWindow {
                             }
 
                             Keys.onPressed: event => {
+                                if (panel.confirmClear) {
+                                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                        ClipboardHistory.clearHistory();
+                                        event.accepted = true;
+                                    } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down || event.key === Qt.Key_Delete) {
+                                        event.accepted = true;
+                                    }
+                                    return;
+                                }
                                 if (event.key === Qt.Key_Up) {
                                     panel.moveSelection(-1);
                                     event.accepted = true;
@@ -341,7 +358,7 @@ PanelWindow {
                         topMargin: Theme.gap
                         left: parent.left
                         right: parent.right
-                        bottom: footer.top
+                        bottom: footerRow.top
                         bottomMargin: Theme.gap
                     }
                     clip: true
@@ -349,6 +366,7 @@ PanelWindow {
                     currentIndex: panel.selectedIndex
                     cacheBuffer: 180
                     model: ScriptModel {
+                        objectProp: "id"
                         values: panel.filteredEntries
                     }
 
@@ -378,6 +396,7 @@ PanelWindow {
 
                             Loader {
                                 id: previewLoader
+                                active: modelData.isImage
                                 visible: modelData.isImage
                                 width: visible ? 76 : 0
                                 height: parent.height
@@ -391,7 +410,7 @@ PanelWindow {
                             }
 
                             Column {
-                                width: parent.width - previewLoader.width - actionRow.width - Theme.gap * (previewLoader.visible ? 2 : 1)
+                                width: Math.max(0, parent.width - previewLoader.width - actionRow.width - Theme.gap * (previewLoader.visible ? 2 : 1))
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 3
 
@@ -423,7 +442,7 @@ PanelWindow {
                                 height: 28
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 4
-                                opacity: entryRowHover.hovered || index === panel.selectedIndex ? 1 : 0
+                                opacity: rowHover.hovered || index === panel.selectedIndex ? 1 : 0
 
                                 Rectangle {
                                     width: 28
@@ -473,8 +492,6 @@ PanelWindow {
                             id: rowHover
                             onHoveredChanged: if (hovered) panel.selectedIndex = index
                         }
-
-                        HoverHandler { id: entryRowHover }
                     }
                 }
 
@@ -500,7 +517,7 @@ PanelWindow {
                 }
 
                 Row {
-                    id: footer
+                    id: footerRow
                     anchors {
                         left: parent.left
                         right: parent.right

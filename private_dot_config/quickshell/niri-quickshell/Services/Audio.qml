@@ -11,17 +11,23 @@ Scope {
     property bool isMuted: false
     property int osdSuppressionCount: 0
     readonly property bool osdSuppressed: osdSuppressionCount > 0
-    property var sink: Pipewire.ready ? Pipewire.defaultAudioSink : null
+    property var sink: null
+    property bool _sinkReadySynced: false
 
-    readonly property string volumeIcon: {
-        if (isMuted || volume <= 0)
+    signal userVolumeChanged()
+
+    function iconFor(vol, muted) {
+        const value = Number.isFinite(vol) ? vol : 0;
+        if (muted || value <= 0)
             return "volume-muted";
-        if (volume < 0.34)
+        if (value < 0.34)
             return "volume-low";
-        if (volume < 0.67)
+        if (value < 0.67)
             return "volume-medium";
         return "volume-high";
     }
+
+    readonly property string volumeIcon: iconFor(volume, isMuted)
 
     PwObjectTracker {
         objects: service.sink ? [service.sink] : []
@@ -30,7 +36,10 @@ Scope {
     function setVolume(val) {
         if (!sink || !sink.ready || !sink.audio)
             return;
-        sink.audio.volume = Math.max(0, Math.min(1, val));
+        const next = Number(val);
+        if (!Number.isFinite(next))
+            return;
+        sink.audio.volume = Math.max(0, Math.min(1, next));
     }
 
     function toggleMute() {
@@ -40,13 +49,19 @@ Scope {
     }
 
     function updateSink() {
-        var s = Pipewire.defaultAudioSink;
-        if (s !== sink) {
-            sink = s;
+        const nextSink = Pipewire.ready ? Pipewire.defaultAudioSink : null;
+        if (nextSink !== sink) {
+            sink = nextSink;
+            _sinkReadySynced = false;
         }
         if (sink && sink.ready && sink.audio) {
-            volume = sink.audio.volume;
-            isMuted = sink.audio.muted;
+            volume = Number.isFinite(sink.audio.volume) ? sink.audio.volume : 0;
+            isMuted = !!sink.audio.muted;
+            _sinkReadySynced = true;
+        } else {
+            volume = 0;
+            isMuted = false;
+            _sinkReadySynced = false;
         }
     }
 
@@ -57,19 +72,29 @@ Scope {
     }
 
     Connections {
-        target: sink
+        target: service.sink
         function onReadyChanged() { service.updateSink(); }
     }
 
     Connections {
-        target: sink && sink.ready ? sink.audio : null
+        target: service.sink && service.sink.ready ? service.sink.audio : null
         function onVolumesChanged() {
-            if (sink && sink.ready && sink.audio)
-                service.volume = sink.audio.volume;
+            if (!service.sink || !service.sink.ready || !service.sink.audio)
+                return;
+            const nextVol = Number.isFinite(service.sink.audio.volume) ? service.sink.audio.volume : 0;
+            const changed = Math.abs(nextVol - service.volume) > 0.0005;
+            service.volume = nextVol;
+            if (service._sinkReadySynced && changed)
+                service.userVolumeChanged();
         }
         function onMutedChanged() {
-            if (sink && sink.ready && sink.audio)
-                service.isMuted = sink.audio.muted;
+            if (!service.sink || !service.sink.ready || !service.sink.audio)
+                return;
+            const nextMuted = !!service.sink.audio.muted;
+            const changed = nextMuted !== service.isMuted;
+            service.isMuted = nextMuted;
+            if (service._sinkReadySynced && changed)
+                service.userVolumeChanged();
         }
     }
 

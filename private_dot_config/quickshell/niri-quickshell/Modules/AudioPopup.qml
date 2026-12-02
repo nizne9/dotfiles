@@ -7,43 +7,56 @@ import qs.Widgets
 PopupWindow {
     id: audioPopup
 
+    property var shell
+    property var ownerScreen
     property bool showing: false
+    property bool windowVisible: false
     property bool pointerInside: false
     property bool interacting: false
     property real localVolume: Audio.volume
     property bool suppressingOsd: false
 
     readonly property bool interactive: pointerInside || interacting
-    readonly property string volumeIcon: {
-        if (Audio.isMuted || localVolume <= 0)
-            return "volume-muted";
-        if (localVolume < 0.34)
-            return "volume-low";
-        if (localVolume < 0.67)
-            return "volume-medium";
-        return "volume-high";
-    }
+    readonly property string volumeIcon: Audio.iconFor(localVolume, Audio.isMuted)
 
+    grabFocus: true
     implicitWidth: Style.panelWidthM
     implicitHeight: 132
     color: "transparent"
-    visible: showing
+    visible: windowVisible
+
+    onClosed: {
+        closeTimer.stop();
+        windowVisible = false;
+        close();
+    }
 
     onShowingChanged: {
         setOsdSuppressed(showing);
         if (showing) {
+            closeTimer.stop();
+            windowVisible = true;
             localVolume = Audio.volume;
             restartHideTimer();
+            Qt.callLater(() => card.forceActiveFocus());
         } else {
             hideTimer.stop();
             pointerInside = false;
             interacting = false;
+            closeTimer.restart();
         }
     }
 
+    Component.onCompleted: syncShowing()
     Component.onDestruction: setOsdSuppressed(false)
 
     onInteractiveChanged: restartHideTimer()
+
+    Connections {
+        target: audioPopup.shell
+        function onAudioVisibleChanged() { audioPopup.syncShowing(); }
+        function onAudioScreenChanged() { audioPopup.syncShowing(); }
+    }
 
     Connections {
         target: Audio
@@ -67,6 +80,8 @@ PopupWindow {
         color: Theme.surfaceElevated
         border.color: Theme.border
         border.width: 1
+        focus: true
+        Keys.onEscapePressed: audioPopup.close()
 
         Behavior on opacity {
             NumberAnimation {
@@ -84,12 +99,9 @@ PopupWindow {
             }
         }
 
-        MouseArea {
-            id: panelMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.NoButton
-            onContainsMouseChanged: audioPopup.pointerInside = containsMouse
+        HoverHandler {
+            id: panelHover
+            onHoveredChanged: audioPopup.pointerInside = hovered
         }
 
         Column {
@@ -110,7 +122,7 @@ PopupWindow {
                 }
 
                 Text {
-                    width: parent.width - valueText.width - Style.iconSize - Style.gapS * 2
+                    width: Math.max(0, parent.width - valueText.width - Style.iconSize - Style.gapS * 2)
                     text: "Audio"
                     color: Theme.text
                     font.family: Theme.fontFamily
@@ -175,12 +187,13 @@ PopupWindow {
 
                     VolumeSlider {
                         id: volumeSlider
-                        width: parent.width - muteButton.width - parent.spacing
+                        width: Math.max(0, parent.width - muteButton.width - parent.spacing)
                         anchors.verticalCenter: parent.verticalCenter
                         step: 0.01
                         enabled: !!(Audio.sink && Audio.sink.ready && Audio.sink.audio)
                         onInteractionStarted: audioPopup.interacting = true
                         onInteractionEnded: audioPopup.interacting = false
+                        onWheelAdjusted: audioPopup.restartHideTimer()
                         onMoved: newValue => {
                             audioPopup.localVolume = newValue;
                             Audio.setVolume(newValue);
@@ -204,8 +217,18 @@ PopupWindow {
             if (audioPopup.interactive) {
                 restart();
             } else {
-                audioPopup.showing = false;
+                audioPopup.close();
             }
+        }
+    }
+
+    Timer {
+        id: closeTimer
+        interval: Anims.durShort + 50
+        repeat: false
+        onTriggered: {
+            if (!audioPopup.showing)
+                audioPopup.windowVisible = false;
         }
     }
 
@@ -226,17 +249,14 @@ PopupWindow {
         Audio.osdSuppressionCount = Math.max(0, Audio.osdSuppressionCount + (suppressed ? 1 : -1));
     }
 
-    function show() {
-        localVolume = Audio.volume;
-        showing = true;
-        restartHideTimer();
+    function syncShowing() {
+        showing = !!shell && shell.audioVisible && shell.audioScreen === ownerScreen;
     }
 
-    function toggle() {
-        if (showing) {
+    function close() {
+        if (shell && shell.audioVisible && shell.audioScreen === ownerScreen)
+            shell.closeAudio();
+        else
             showing = false;
-        } else {
-            show();
-        }
     }
 }

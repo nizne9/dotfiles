@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "../Common"
+import "../Services"
 
 PanelWindow {
     id: launcher
@@ -11,6 +12,8 @@ PanelWindow {
     property string query: ""
     property int selectedIndex: 0
     property var filteredEntries: []
+
+    screen: Niri.focusedScreen
 
     // Re-filter when the launcher becomes visible or when the query changes.
     // We deliberately do NOT subscribe to DesktopEntries.applications.valuesChanged
@@ -40,10 +43,11 @@ PanelWindow {
     WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     onVisibleChanged: {
         if (visible) {
-            refilter();
-            query = "";
             selectedIndex = 0;
-            search.text = "";
+            if (query.length > 0)
+                query = "";
+            else
+                refilter();
             Qt.callLater(() => search.forceActiveFocus());
         }
     }
@@ -122,8 +126,9 @@ PanelWindow {
     }
 
     function makeSnapshot(entry) {
+        const execValue = entry.execString || toStringList(entry.command).join(" ");
         return {
-            key: entry.id || entry.exec || entry.name || "",
+            key: entry.id || execValue || entry.name || "",
             id: entry.id || "",
             name: entry.name || "",
             comment: entry.comment || "",
@@ -131,7 +136,7 @@ PanelWindow {
             keywords: toStringList(entry.keywords),
             categories: toStringList(entry.categories),
             icon: entry.icon || "",
-            exec: entry.exec || ""
+            exec: execValue
         };
     }
 
@@ -253,8 +258,14 @@ PanelWindow {
                         selectedTextColor: Theme.background
                         font.family: Theme.fontFamily
                         font.pixelSize: 14
-                        text: launcher.query
-                        onTextChanged: launcher.query = text
+                        onTextEdited: launcher.query = text
+
+                        Binding {
+                            target: search
+                            property: "text"
+                            value: launcher.query
+                        }
+
                         Keys.onEscapePressed: shell.closeLauncher()
                         Keys.onPressed: event => {
                             if (event.key === Qt.Key_Up) {
@@ -287,7 +298,7 @@ PanelWindow {
                 ListView {
                     id: list
                     width: parent.width
-                    height: parent.height - 46
+                    height: Math.max(0, parent.height - 38 - Theme.gap)
                     clip: true
                     spacing: 4
                     // ScriptModel diffs the values array and only emits
@@ -296,6 +307,7 @@ PanelWindow {
                     // instead of being torn down and rebuilt (which is the
                     // path that segfaults when DesktopEntries is being reset).
                     model: ScriptModel {
+                        objectProp: "key"
                         values: launcher.filteredEntries
                     }
                     currentIndex: launcher.selectedIndex
@@ -326,7 +338,7 @@ PanelWindow {
                             }
 
                             Column {
-                                width: parent.width - 36
+                                width: Math.max(0, parent.width - 28 - Theme.gap)
                                 anchors.verticalCenter: parent.verticalCenter
 
                                 Text {

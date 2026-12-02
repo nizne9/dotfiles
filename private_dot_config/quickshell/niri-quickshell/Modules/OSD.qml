@@ -16,14 +16,14 @@ PanelWindow {
     readonly property string displayText: Audio.isMuted ? "Muted" : Math.round(Audio.volume * 100) + "%"
     readonly property color stateColor: Audio.isMuted ? Theme.urgent : Theme.accent
 
+    screen: Niri.focusedScreen
+
     anchors {
         top: true
-        right: true
     }
 
     margins {
-        top: Theme.barHeight + Style.gapXS
-        right: Style.gapL
+        top: Theme.barHeight + Style.gapM
     }
 
     implicitWidth: 184
@@ -117,7 +117,7 @@ PanelWindow {
             }
 
             Item {
-                width: parent.width - osdIcon.width - progressBar.width - valueText.width - Style.gapS
+                width: Math.max(0, parent.width - osdIcon.width - progressBar.width - valueText.width - Style.gapS)
                 height: 1
             }
 

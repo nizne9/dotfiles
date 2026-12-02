@@ -7,6 +7,8 @@ import qs.Common
 PopupWindow {
     id: popup
 
+    property var shell
+    property var ownerScreen
     property bool showing: false
     property var itemModel: null
     property var itemFilter: null
@@ -14,7 +16,18 @@ PopupWindow {
 
     grabFocus: true
 
-    onClosed: showing = false
+    onClosed: close()
+    onShowingChanged: {
+        if (showing)
+            Qt.callLater(() => card.forceActiveFocus());
+    }
+    Component.onCompleted: syncShowing()
+
+    Connections {
+        target: popup.shell
+        function onTrayOverflowVisibleChanged() { popup.syncShowing(); }
+        function onTrayOverflowScreenChanged() { popup.syncShowing(); }
+    }
 
     // Grid layout: up to N columns, wrap to next row.
     readonly property int columns: Math.max(1, Math.min(Style.trayOverflowGridColumns, itemCount))
@@ -28,7 +41,7 @@ PopupWindow {
     color: "transparent"
     visible: showing && itemCount > 0
 
-    onVisibleChanged: if (!visible) showing = false
+    onVisibleChanged: if (!visible && showing) close()
 
     Rectangle {
         id: card
@@ -37,6 +50,8 @@ PopupWindow {
         color: Theme.surfaceElevated
         border.color: Theme.border
         border.width: 1
+        focus: true
+        Keys.onEscapePressed: popup.close()
 
         Grid {
             id: iconGrid
@@ -92,10 +107,18 @@ PopupWindow {
             cell.item.secondaryActivate();
         } else {
             cell.item.activate();
-            showing = false;
+            close();
         }
     }
 
-    function toggle() { showing = itemCount > 0 && !showing; }
-    function close() { showing = false; }
+    function syncShowing() {
+        showing = !!shell && shell.trayOverflowVisible && shell.trayOverflowScreen === ownerScreen && itemCount > 0;
+    }
+
+    function close() {
+        if (shell && shell.trayOverflowVisible && shell.trayOverflowScreen === ownerScreen)
+            shell.closeTrayOverflow();
+        else
+            showing = false;
+    }
 }

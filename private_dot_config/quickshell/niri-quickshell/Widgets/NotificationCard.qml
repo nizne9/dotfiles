@@ -71,24 +71,25 @@ Rectangle {
             color: Theme.surfaceElevated
 
             IconImage {
+                id: appIconImage
                 anchors.fill: parent
                 anchors.margins: Style.gapS
                 source: card.iconSource()
-                visible: card.notification && card.notification.appIcon
+                visible: source.toString().length > 0 && status === Image.Ready
             }
 
             Icon {
                 anchors.centerIn: parent
-                name: card.critical ? String.fromCharCode(0xf071) : "notifications"
+                name: card.critical ? "warning" : "notifications"
                 size: Style.iconSize
                 color: card.critical ? Theme.urgent : Theme.accent
-                visible: !card.notification || !card.notification.appIcon
+                visible: !appIconImage.visible
             }
         }
 
         Column {
             id: content
-            width: contentRow.width - 32 - contentRow.spacing
+            width: Math.max(0, contentRow.width - 32 - contentRow.spacing)
             spacing: Style.gapXS
 
             Row {
@@ -97,7 +98,7 @@ Rectangle {
                 spacing: Style.gapS
 
                 Text {
-                    width: parent.width - timeLabel.width - closeButton.width - parent.spacing * 2
+                    width: Math.max(0, parent.width - timeLabel.width - closeButton.width - parent.spacing * 2)
                     text: card.appName
                     color: Theme.muted
                     elide: Text.ElideRight
@@ -120,7 +121,7 @@ Rectangle {
                     id: closeButton
                     width: 24
                     height: 24
-                    iconName: String.fromCharCode(0xf00d)
+                    iconName: "close"
                     accessibleName: "Dismiss notification"
                     onClicked: if (card.notification) card.dismissAction(card.notification.id)
                 }
@@ -151,9 +152,10 @@ Rectangle {
             }
 
             Image {
+                id: bodyImage
                 width: parent.width
                 height: visible ? Math.min(120, Math.max(64, implicitHeight)) : 0
-                visible: source.toString().length > 0
+                visible: source.toString().length > 0 && status === Image.Ready
                 source: card.notification ? card.notification.image || "" : ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
@@ -232,9 +234,11 @@ Rectangle {
     function iconSource() {
         if (!notification || !notification.appIcon)
             return "";
-        const name = String(notification.appIcon);
+        const name = String(notification.appIcon).trim();
+        if (name.length === 0)
+            return "";
         if (name.indexOf("/") >= 0 || Quickshell.hasThemeIcon(name))
-            return Quickshell.iconPath(name, "dialog-information");
-        return Quickshell.iconPath("dialog-information");
+            return Quickshell.iconPath(name, "");
+        return "";
     }
 }

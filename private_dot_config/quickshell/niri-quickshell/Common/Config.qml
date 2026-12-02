@@ -1,7 +1,6 @@
 pragma Singleton
 
 import QtQuick
-import QtCore
 import Quickshell
 import Quickshell.Io
 
@@ -10,7 +9,7 @@ Singleton {
 
     readonly property int currentVersion: 1
     property bool loaded: false
-    property string configPath: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/quickshell/niri-quickshell/config.json"
+    property string configPath: Quickshell.shellPath("config.json")
 
     readonly property alias theme: adapter.theme
     readonly property alias notifications: adapter.notifications
@@ -36,6 +35,8 @@ Singleton {
         adapter.theme.gap = clampInt(adapter.theme.gap, 0, 32, 8);
         adapter.theme.padding = clampInt(adapter.theme.padding, 0, 48, 10);
         adapter.theme.fontSize = clampInt(adapter.theme.fontSize, 8, 32, 12);
+        if (!adapter.theme.fontFamily || String(adapter.theme.fontFamily).trim().length === 0)
+            adapter.theme.fontFamily = "Inter";
 
         adapter.notifications.maxToasts = clampInt(adapter.notifications.maxToasts, 1, 10, 3);
         adapter.notifications.maxHistory = clampInt(adapter.notifications.maxHistory, 0, 100, 20);
@@ -81,8 +82,13 @@ Singleton {
             }
         }
 
-        onAdapterUpdated: writeAdapter()
         onLoaded: {
+            config.normalize();
+            config.loaded = true;
+        }
+
+        onLoadFailed: error => {
+            console.warn("config: failed to load", config.configPath, FileViewError.toString(error));
             config.normalize();
             config.loaded = true;
         }

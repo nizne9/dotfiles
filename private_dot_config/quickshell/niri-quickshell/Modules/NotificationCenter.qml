@@ -30,6 +30,8 @@ PopupWindow {
         }
     }
 
+    Component.onCompleted: syncShowing()
+
     Connections {
         target: shell
         function onNotificationsVisibleChanged() { center.syncShowing(); }
@@ -58,7 +60,7 @@ PopupWindow {
                 spacing: Style.gapXS
 
                 Text {
-                    width: parent.width - dndButton.width - clearButton.width - closeButton.width - parent.spacing * 3
+                    width: Math.max(0, parent.width - dndButton.width - clearButton.width - closeButton.width - parent.spacing * 3)
                     text: center.empty ? "Notifications" : "Notifications  " + Notifications.history.length
                     color: Theme.text
                     elide: Text.ElideRight
@@ -78,7 +80,7 @@ PopupWindow {
 
                 NotificationIconButton {
                     id: clearButton
-                    iconName: String.fromCharCode(0xf1f8)
+                    iconName: "trash"
                     accessibleName: "Clear all notifications"
                     danger: true
                     enabled: !center.empty
@@ -88,7 +90,7 @@ PopupWindow {
 
                 NotificationIconButton {
                     id: closeButton
-                    iconName: String.fromCharCode(0xf00d)
+                    iconName: "close"
                     accessibleName: "Close notification center"
                     onClicked: center.close()
                 }
@@ -134,11 +136,15 @@ PopupWindow {
 
                     Column {
                         id: history
-                        width: list.width - (list.contentHeight > list.height ? Style.gapM : 0)
+                        // Reserve fixed scrollbar margin so width never feeds back into contentHeight -> list.height.
+                        width: Math.max(0, list.width - Style.gapM)
                         spacing: Style.gapM
 
                         Repeater {
-                            model: ScriptModel { values: Notifications.history }
+                            model: ScriptModel {
+                                objectProp: "id"
+                                values: Notifications.history
+                            }
 
                             NotificationCard {
                                 notification: modelData

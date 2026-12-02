@@ -9,18 +9,23 @@ Scope {
     id: service
 
     property var currentPlayer: null
-    property string trackTitle: ""
-    property string trackArtist: ""
-    property string trackArtUrl: ""
     property bool isPlaying: false
+    readonly property bool canTogglePlaying: !!(currentPlayer && currentPlayer.canControl && currentPlayer.canTogglePlaying)
+
+    function isControllable(player) {
+        return !!(player && player.canControl && player.canTogglePlaying);
+    }
+
+    function togglePlaying() {
+        if (canTogglePlaying)
+            currentPlayer.togglePlaying();
+    }
 
     function selectPlayer() {
-        const players = QsMpris.Mpris.players.values;
+        const allPlayers = QsMpris.Mpris.players.values || [];
+        const players = allPlayers.filter(player => isControllable(player));
         if (players.length === 0) {
             currentPlayer = null;
-            trackTitle = "";
-            trackArtist = "";
-            trackArtUrl = "";
             isPlaying = false;
             return;
         }
@@ -30,33 +35,16 @@ Scope {
         for (let i = 0; i < players.length; i++) {
             if (players[i] === currentPlayer)
                 currentPresent = true;
-            if (players[i].playbackState === QsMpris.MprisPlaybackState.Playing) {
-                if (!playing)
-                    playing = players[i];
-            }
+            if (players[i].playbackState === QsMpris.MprisPlaybackState.Playing && !playing)
+                playing = players[i];
         }
 
         const currentIsPlaying = currentPresent
             && currentPlayer.playbackState === QsMpris.MprisPlaybackState.Playing;
         const target = currentIsPlaying ? currentPlayer : (playing || (currentPresent ? currentPlayer : players[0]));
-        if (target !== currentPlayer) {
+        if (target !== currentPlayer)
             currentPlayer = target;
-        }
-        updateTrackInfo();
-    }
-
-    function updateTrackInfo() {
-        if (!currentPlayer) {
-            trackTitle = "";
-            trackArtist = "";
-            trackArtUrl = "";
-            isPlaying = false;
-            return;
-        }
-        trackTitle = currentPlayer.trackTitle || "";
-        trackArtist = currentPlayer.trackArtist || "";
-        trackArtUrl = currentPlayer.trackArtUrl || "";
-        isPlaying = currentPlayer.playbackState === QsMpris.MprisPlaybackState.Playing;
+        isPlaying = !!currentPlayer && currentPlayer.playbackState === QsMpris.MprisPlaybackState.Playing;
     }
 
     Connections {
@@ -71,15 +59,9 @@ Scope {
             required property var modelData
             target: modelData
             function onPlaybackStateChanged() { service.selectPlayer(); }
+            function onCanControlChanged() { service.selectPlayer(); }
+            function onCanTogglePlayingChanged() { service.selectPlayer(); }
         }
-    }
-
-    Connections {
-        target: currentPlayer
-        function onTrackTitleChanged() { service.updateTrackInfo(); }
-        function onTrackArtistChanged() { service.updateTrackInfo(); }
-        function onTrackArtUrlChanged() { service.updateTrackInfo(); }
-        function onPlaybackStateChanged() { service.updateTrackInfo(); }
     }
 
     Component.onCompleted: selectPlayer()

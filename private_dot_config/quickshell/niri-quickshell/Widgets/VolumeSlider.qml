@@ -22,6 +22,7 @@ Item {
     signal dragFinished(real finalValue)
     signal interactionStarted()
     signal interactionEnded()
+    signal wheelAdjusted()
 
     implicitHeight: 40
 
@@ -97,13 +98,13 @@ Item {
     Rectangle {
         id: tooltip
         width: valueText.width + Style.paddingS * 2
-        height: 24
+        height: 20
         radius: Style.radiusS
         color: Theme.surfaceElevated
         border.color: Theme.border
         border.width: 1
         x: Math.max(0, Math.min(parent.width - width, handle.x + handle.width / 2 - width / 2))
-        y: -height - Style.gapS
+        y: track.y - height - 4
         opacity: root.showTooltip && (root.dragging || root.hovered) ? 1 : 0
         visible: opacity > 0
 
@@ -115,7 +116,7 @@ Item {
             text: root.displayValue + root.unit
             color: Theme.text
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSize
+            font.pixelSize: Math.max(10, Theme.fontSize - 1)
         }
     }
 
@@ -163,6 +164,7 @@ Item {
                 root.value = next;
                 root.moved(next);
             }
+            root.wheelAdjusted();
             wheel.accepted = true;
         }
     }

@@ -6,29 +6,26 @@ import Quickshell
 Singleton {
     id: root
 
-    // Animation durations are in Anims.qml. This file holds non-animation tokens.
+    // Animation durations and easing curves are in Anims.qml.
+    // Layout tokens derive from Theme (config.json) as the single source of truth.
 
-    // Spacing scale (independent of Theme; Theme only owns color + base font)
-    readonly property int gapXS: 4
-    readonly property int gapS: 6
-    readonly property int gapM: 8
-    readonly property int gapL: 12
-    readonly property int gapXL: 16
+    // Spacing scale derived from Theme.gap (default 8 -> 4 / 6 / 8 / 12)
+    readonly property int gapXS: Math.max(2, Math.round(Theme.gap * 0.5))
+    readonly property int gapS: Math.max(3, Math.round(Theme.gap * 0.75))
+    readonly property int gapM: Theme.gap
+    readonly property int gapL: Math.round(Theme.gap * 1.5)
 
-    // Padding
-    readonly property int paddingS: 6
-    readonly property int paddingM: 10
-    readonly property int paddingL: 14
+    // Padding scale derived from Theme.padding (default 10 -> 6 / 10 / 14)
+    readonly property int paddingS: Math.max(4, Math.round(Theme.padding * 0.6))
+    readonly property int paddingM: Theme.padding
+    readonly property int paddingL: Math.round(Theme.padding * 1.4)
 
-    // Standard widget dimensions
-    readonly property int widgetHeight: 24
-    readonly property int widgetHeightLarge: 38
-    readonly property int iconSize: 16
+    // Standard widget dimensions derived from Theme.barHeight (default 34 -> 24)
+    readonly property int widgetHeight: Math.max(16, Theme.barHeight - 10)
+    readonly property int iconSize: Math.min(16, Math.max(12, widgetHeight - 8))
     readonly property int iconSizeLarge: 28
-    readonly property int avatarSize: 24
 
-    // Bar-specific sizing. Keep bar density decisions centralized here instead
-    // of scattering 24/16/6-style constants through Modules/Bar.qml.
+    // Bar-specific sizing
     readonly property int barItemHeight: widgetHeight
     readonly property int barIconButtonSize: widgetHeight
     readonly property int barIconSize: iconSize
@@ -41,12 +38,12 @@ Singleton {
     readonly property int trayOverflowWidth: 34
     readonly property int trayOverflowGridColumns: 5
     readonly property int trayOverflowCellSize: 26
-    readonly property int trayOverflowMaxVisibleRows: 8
-    readonly property int popupBarOffset: 30
+    // PopupAnchor.margins insets the anchor item rect (clamped to height >= 1),
+    // so margins.top must exceed barItemHeight to place Edges.Bottom below the bar.
+    readonly property int popupBarOffset: Math.max(barItemHeight + Math.round((Theme.barHeight - barItemHeight) / 2), barItemHeight + gapS)
     readonly property int statusDotSize: 5
 
     // Panel dimensions
-    readonly property int panelWidthS: 280
     readonly property int panelWidthM: 300
     readonly property int panelWidthL: 360
 

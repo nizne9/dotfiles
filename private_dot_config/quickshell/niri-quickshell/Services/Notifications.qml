@@ -21,7 +21,7 @@ Scope {
         if (notification.expireTimeout === 0)
             return 0;
         if (notification.expireTimeout > 0)
-            return notification.expireTimeout;
+            return Math.max(1, Math.round(notification.expireTimeout * 1000));
         if (notification.urgency === NotificationUrgency.Critical)
             return Config.notifications.criticalTimeout;
         if (notification.urgency === NotificationUrgency.Low)
@@ -85,21 +85,23 @@ Scope {
     function push(notification) {
         notification.tracked = true;
 
+        const isReloaded = !!notification.lastGeneration;
         const item = snapshot(notification);
         const previous = history.find(i => i.id === item.id);
-        if (previous) {
+        if (previous)
             item.createdAt = previous.createdAt;
-            item.read = previous.read;
-        }
+        // Mark notifications read if restored across a shell reload or arriving while the center is open.
+        // Replaced notifications become unread again when the center is closed.
+        item.read = isReloaded || centerOpen;
 
-        const timeout = timeoutFor(notification);
-        item.expiresAt = !toastsPaused && timeout > 0 ? Date.now() + timeout : 0;
-        item.remainingMs = toastsPaused ? timeout : 0;
+        const timeout = isReloaded ? 0 : timeoutFor(notification);
+        item.expiresAt = !isReloaded && !toastsPaused && timeout > 0 ? Date.now() + timeout : 0;
+        item.remainingMs = !isReloaded && toastsPaused ? timeout : 0;
 
         const oldItems = toasts.concat(history).filter(i => i.id === item.id && i.notification !== notification);
         let nextToasts = toasts.filter(i => i.id !== item.id);
         let nextHistory = history.filter(i => i.id !== item.id);
-        const showToast = !centerOpen && (!doNotDisturb || item.urgency === NotificationUrgency.Critical);
+        const showToast = !isReloaded && !centerOpen && (!doNotDisturb || item.urgency === NotificationUrgency.Critical);
         if (showToast)
             nextToasts = [item].concat(nextToasts);
         if (!item.transient)

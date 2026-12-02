@@ -36,14 +36,18 @@ Text {
         case "volume-medium":
             return "\uf027";
         case "volume-low":
-        case "volume-muted":
             return "\uf026";
+        case "volume-muted":
         case "volume-off":
             return "\uf6a9";
         case "copy":
             return "\uf0c5";
         case "trash":
             return "\uf1f8";
+        case "close":
+            return "\uf00d";
+        case "warning":
+            return "\uf071";
         case "search":
             return "\uf002";
         case "image":

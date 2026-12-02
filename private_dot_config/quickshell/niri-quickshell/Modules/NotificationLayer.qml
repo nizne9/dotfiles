@@ -7,14 +7,7 @@ import qs.Widgets
 PanelWindow {
     id: layer
 
-    readonly property var targetScreen: {
-        const screens = Quickshell.screens;
-        for (let i = 0; i < screens.length; i++) {
-            if (screens[i].name === Niri.focusedOutput)
-                return screens[i];
-        }
-        return screens.length > 0 ? screens[0] : null;
-    }
+    readonly property var targetScreen: Niri.focusedScreen
 
     screen: targetScreen
     anchors {
@@ -54,7 +47,10 @@ PanelWindow {
             spacing: Style.gapM
 
             Repeater {
-                model: ScriptModel { values: Notifications.toasts }
+                model: ScriptModel {
+                    objectProp: "id"
+                    values: Notifications.toasts
+                }
 
                 NotificationCard {
                     notification: modelData

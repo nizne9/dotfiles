@@ -7,13 +7,33 @@ import Quickshell.Io
 Scope {
     id: service
 
-    readonly property string socketPath: Quickshell.env("NIRI_SOCKET")
+    readonly property string socketPath: Quickshell.env("NIRI_SOCKET") || ""
 
     property var workspaces: []
     property var windows: []
     property int focusedWindowId: -1
     property string focusedWindowTitle: "niri"
     property string focusedOutput: ""
+    property int reconnectDelay: 500
+
+    readonly property var focusedScreen: {
+        const screens = Quickshell.screens;
+        if (!screens || screens.length === 0)
+            return null;
+        if (focusedOutput.length > 0) {
+            for (let i = 0; i < screens.length; i++) {
+                if (screens[i] && screens[i].name === focusedOutput)
+                    return screens[i];
+            }
+        }
+        return screens[0];
+    }
+
+    function workspacesForOutput(outputName) {
+        if (!outputName || outputName.length === 0)
+            return workspaces;
+        return workspaces.filter(ws => !ws.output || ws.output === outputName);
+    }
 
     function handleEvent(line) {
         const text = String(line).trim();
@@ -24,7 +44,7 @@ Scope {
         try {
             event = JSON.parse(text);
         } catch (error) {
-            console.log("niri event parse failed:", error, text);
+            console.warn("niri event parse failed:", error, text);
             return;
         }
 
@@ -47,9 +67,13 @@ Scope {
 
     function setWorkspaces(next) {
         const sorted = next.slice().sort((a, b) => {
-            const left = a.idx || a.id || 0;
-            const right = b.idx || b.id || 0;
-            return left - right;
+            const outputCmp = String(a.output || "").localeCompare(String(b.output || ""));
+            if (outputCmp !== 0)
+                return outputCmp;
+            const idxCmp = (a.idx || 0) - (b.idx || 0);
+            if (idxCmp !== 0)
+                return idxCmp;
+            return (a.id || 0) - (b.id || 0);
         });
         workspaces = sorted;
         focusedOutput = "";
@@ -106,6 +130,8 @@ Scope {
             : next;
         if (window.is_focused)
             focusedWindowId = window.id;
+        else if (focusedWindowId === window.id)
+            focusedWindowId = -1;
         updateFocusedWindowTitle();
     }
 
@@ -136,12 +162,36 @@ Scope {
         focusedWindowTitle = "niri";
     }
 
+    function sendRequest(requestObj) {
+        if (socketPath.length === 0)
+            return;
+        ipcRequestComponent.createObject(service, {
+            payload: JSON.stringify(requestObj) + "\n"
+        });
+    }
+
     function focusWorkspace(workspace) {
-        const ref = workspace.name || workspace.idx || workspace.id;
-        if (ref === undefined || ref === null)
+        if (!workspace)
             return;
 
-        Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", String(ref)]);
+        let reference = null;
+        if (workspace.id !== undefined && workspace.id !== null)
+            reference = { Id: Number(workspace.id) };
+        else if (workspace.name)
+            reference = { Name: String(workspace.name) };
+        else if (workspace.idx !== undefined && workspace.idx !== null)
+            reference = { Index: Number(workspace.idx) };
+
+        if (!reference)
+            return;
+
+        sendRequest({
+            Action: {
+                FocusWorkspace: {
+                    reference: reference
+                }
+            }
+        });
     }
 
     function startEventStream() {
@@ -149,21 +199,127 @@ Scope {
         niriEventStream.flush();
     }
 
+    function connectEventStream() {
+        if (socketPath.length === 0)
+            return;
+        if (niriEventStream.connected) {
+            startEventStream();
+            return;
+        }
+        niriEventStream.connected = true;
+    }
+
+    function scheduleReconnect() {
+        if (socketPath.length === 0 || reconnectTimer.running)
+            return;
+        reconnectTimer.interval = reconnectDelay;
+        reconnectTimer.start();
+    }
+
+    Component.onCompleted: connectEventStream()
+
     Socket {
         id: niriEventStream
         path: service.socketPath
-        connected: service.socketPath.length > 0
+        connected: false
 
         parser: SplitParser {
             onRead: line => service.handleEvent(line)
         }
+
+        onConnectedChanged: {
+            if (connected) {
+                service.reconnectDelay = 500;
+                reconnectTimer.stop();
+                service.startEventStream();
+            } else {
+                service.scheduleReconnect();
+            }
+        }
+
+        onError: error => {
+            console.warn("niri event stream socket error:", error);
+            connected = false;
+            service.scheduleReconnect();
+        }
     }
 
-    Connections {
-        target: niriEventStream
-        function onConnectedChanged() {
-            if (connected)
-                service.startEventStream();
+    Timer {
+        id: reconnectTimer
+        repeat: false
+        onTriggered: {
+            service.reconnectDelay = Math.min(5000, service.reconnectDelay * 2);
+            niriEventStream.connected = false;
+            service.connectEventStream();
+        }
+    }
+
+    // Separate short-lived socket per IPC request; EventStream sockets are read-only once subscribed.
+    Component {
+        id: ipcRequestComponent
+
+        Scope {
+            id: reqScope
+            property string payload: ""
+            property bool sent: false
+            property bool cleanedUp: false
+
+            function send() {
+                if (sent || !reqSocket.connected || payload.length === 0)
+                    return;
+                sent = true;
+                reqSocket.write(payload);
+                reqSocket.flush();
+            }
+
+            function cleanup() {
+                if (cleanedUp)
+                    return;
+                cleanedUp = true;
+                timeoutTimer.stop();
+                reqSocket.connected = false;
+                destroy();
+            }
+
+            Socket {
+                id: reqSocket
+                path: service.socketPath
+                connected: false
+
+                parser: SplitParser {
+                    onRead: line => {
+                        if (String(line).indexOf('"Err"') >= 0)
+                            console.warn("niri ipc request failed:", line);
+                        reqScope.cleanup();
+                    }
+                }
+
+                onConnectedChanged: {
+                    if (connected)
+                        reqScope.send();
+                    else if (reqScope.sent)
+                        reqScope.cleanup();
+                }
+
+                onError: error => {
+                    console.warn("niri ipc request error:", error);
+                    reqScope.cleanup();
+                }
+            }
+
+            Timer {
+                id: timeoutTimer
+                interval: 3000
+                running: true
+                repeat: false
+                onTriggered: reqScope.cleanup()
+            }
+
+            Component.onCompleted: {
+                reqSocket.connected = true;
+                if (reqSocket.connected)
+                    send();
+            }
         }
     }
 }

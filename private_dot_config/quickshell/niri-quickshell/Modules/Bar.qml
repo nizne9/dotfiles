@@ -1,7 +1,5 @@
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
-import Quickshell.Wayland
 import Quickshell.Widgets
 import Quickshell.Services.SystemTray
 import qs.Modules
@@ -39,6 +37,7 @@ PanelWindow {
         }
 
         Row {
+            id: leftRow
             anchors {
                 left: parent.left
                 leftMargin: Style.gapM
@@ -51,7 +50,7 @@ PanelWindow {
                 width: Style.barAudioWidth
                 height: Style.barItemHeight
                 radius: Theme.radius
-                color: audioHover.hovered ? Theme.surfaceElevated : Theme.surface
+                color: audioHover.hovered || audioPopup.showing ? Theme.surfaceElevated : Theme.surface
 
                 readonly property string iconName: Audio.volumeIcon
 
@@ -82,7 +81,7 @@ PanelWindow {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: audioPopup.toggle()
+                    onClicked: bar.shell.toggleAudio(bar.screen)
                 }
             }
 
@@ -90,7 +89,7 @@ PanelWindow {
                 spacing: Style.barItemSpacing
 
                 Repeater {
-                    model: Niri.workspaces
+                    model: Niri.workspacesForOutput(bar.screen ? bar.screen.name : "")
 
                     Rectangle {
                         id: wsRect
@@ -115,6 +114,7 @@ PanelWindow {
 
                         MouseArea {
                             anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (wsRect.ws && wsRect.ws.id !== undefined)
                                     Niri.focusWorkspace(wsRect.ws);
@@ -126,17 +126,21 @@ PanelWindow {
         }
 
         Text {
+            readonly property real sideInset: Math.max(leftRow.implicitWidth, rightRow.implicitWidth) + Style.gapM * 2
             anchors.centerIn: parent
-            width: Math.min(parent.width * 0.42, 720)
+            width: Math.max(0, Math.min(parent.width - sideInset * 2, 720))
+            visible: width >= 48
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignHCenter
             text: Niri.focusedWindowTitle
             color: Theme.muted
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSize
+            textFormat: Text.PlainText
         }
 
         Row {
+            id: rightRow
             anchors {
                 right: parent.right
                 rightMargin: Style.gapM
@@ -145,7 +149,7 @@ PanelWindow {
             spacing: Style.barGroupSpacing
 
             Rectangle {
-                visible: !!Mpris.currentPlayer
+                visible: Mpris.canTogglePlaying
                 width: visible ? Style.barIconButtonSize : 0
                 height: Style.barItemHeight
                 radius: Theme.radius
@@ -164,10 +168,8 @@ PanelWindow {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: {
-                        if (Mpris.currentPlayer)
-                            Mpris.currentPlayer.togglePlaying();
-                    }
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Mpris.togglePlaying()
                 }
             }
 
@@ -239,7 +241,7 @@ PanelWindow {
                             anchors.fill: parent
                             acceptedButtons: Qt.LeftButton
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: trayOverflow.toggle()
+                            onClicked: if (trayGroup.hasOverflowItems) bar.shell.toggleTrayOverflow(bar.screen)
                         }
                     }
 
@@ -422,6 +424,8 @@ PanelWindow {
         anchor.edges: Edges.Bottom
         anchor.gravity: Edges.Bottom
         anchor.margins.top: Style.popupBarOffset
+        shell: bar.shell
+        ownerScreen: bar.screen
         onItemCountChanged: if (itemCount === 0) close()
     }
 
@@ -432,6 +436,8 @@ PanelWindow {
         anchor.edges: Edges.Bottom
         anchor.gravity: Edges.Bottom
         anchor.margins.top: Style.popupBarOffset
+        shell: bar.shell
+        ownerScreen: bar.screen
     }
 
     NotificationCenter {
@@ -439,7 +445,7 @@ PanelWindow {
         anchor.window: bar
         anchor.item: clockWidget
         anchor.edges: Edges.Bottom | Edges.Right
-        anchor.gravity: Edges.Top | Edges.Right
+        anchor.gravity: Edges.Bottom | Edges.Left
         anchor.margins.top: Style.popupBarOffset
         shell: bar.shell
         ownerScreen: bar.screen
