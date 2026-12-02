@@ -1,6 +1,10 @@
 # Repo-internal package lists, not deployed.
 packages/
 
+# Native fzy-matcher C/C++ sources live in the chezmoi source tree and are
+# built directly from there; never deploy them into ~/.config.
+.config/quickshell/niri-quickshell/native/
+
 # Desktop/Wayland configs are only deployed on machines whose
 # machineRole is "desktop". Valid values:
 #   desktop
@@ -15,6 +19,7 @@ packages/
 .config/kanshi/
 .config/quickshell/
 .config/environment.d/
+.config/systemd/user/foot-server.service.d/
 .config/systemd/user/kanshi.service
 .config/systemd/user/niri-panel-refresh.service
 .config/systemd/user/udiskie.service
@@ -27,10 +32,11 @@ packages/
 {{- else }}
 # Desktop machines also pick a shell variant via desktopShell. Valid values:
 #   niri-quickshell  (the custom shell in .config/quickshell/niri-quickshell)
+#   noctalia         (Noctalia v5 native Wayland shell)
 #   dux-shell        (Dux Shell, formerly DankMaterialShell)
 {{-   $desktopShell := get . "desktopShell" -}}
 {{-   if not (has $desktopShell (list "niri-quickshell" "noctalia" "dux-shell")) -}}
-{{-     fail (printf "desktopShell must be \"niri-quickshell\" or \"dux-shell\" on a desktop machine (set it in %s), got %q" .chezmoi.configFile $desktopShell) -}}
+{{-     fail (printf "desktopShell must be \"niri-quickshell\", \"noctalia\", or \"dux-shell\" on a desktop machine (set it in %s), got %q" .chezmoi.configFile $desktopShell) -}}
 {{-   end -}}
 {{-   if ne $desktopShell "niri-quickshell" }}
 .config/quickshell/
@@ -43,5 +49,10 @@ packages/
 {{-   end }}
 {{-   if ne $desktopShell "noctalia" }}
 .config/niri/shell-noctalia.kdl
+{{-   end }}
+{{-   if eq .chezmoi.hostname "antares" }}
+# brave-flags.conf is an AMD Renoir + Mesa Vulkan workaround; not needed on
+# antares (Raphael + RTX 5060).
+.config/brave-flags.conf
 {{-   end }}
 {{- end }}

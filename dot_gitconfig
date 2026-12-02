@@ -1,3 +1,9 @@
 [user]
 	email = nizne@outlook.com
 	name = nizne9
+[init]
+	defaultBranch = main
+[core]
+	quotepath = false
+[merge]
+	conflictStyle = zdiff3

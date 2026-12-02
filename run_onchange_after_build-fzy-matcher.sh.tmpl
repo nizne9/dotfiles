@@ -3,7 +3,9 @@
 set -euo pipefail
 
 # Rebuild when the plugin sources or the local Qt ABI changes.
-# qt-version: {{ output "pkg-config" "--modversion" "Qt6Core" | trim }}
+# Tolerate missing pkg-config/Qt6Core at template render time (before
+# run_onchange_before_install-packages.sh installs them on a fresh host).
+# qt-version: {{ output "sh" "-c" "pkg-config --modversion Qt6Core 2>/dev/null || echo missing" | trim }}
 # build-script: {{ include "private_dot_config/quickshell/niri-quickshell/scripts/executable_build-fzy-matcher.sh" | sha256sum }}
 # cmake: {{ include "private_dot_config/quickshell/niri-quickshell/native/fzy-matcher/CMakeLists.txt" | sha256sum }}
 # plugin.cpp: {{ include "private_dot_config/quickshell/niri-quickshell/native/fzy-matcher/src/plugin.cpp" | sha256sum }}
