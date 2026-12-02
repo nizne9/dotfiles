@@ -1,12 +1,27 @@
 # .zprofile - sourced by login shells only
-# Environment setup: PATH, MANPATH
+# Environment setup: EDITOR, PATH, INFOPATH
+
+export EDITOR=nvim
+export VISUAL=nvim
 
 # PATH
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
-# LaTeX (only if installed)
-if [[ -d "$HOME/texlive/2026/bin/x86_64-linux" ]]; then
-  export PATH="$HOME/texlive/2026/bin/x86_64-linux:$PATH"
-  export MANPATH="$HOME/texlive/2026/texmf-dist/doc/man${MANPATH:+:$MANPATH}"
-  export INFOPATH="$HOME/texlive/2026/texmf-dist/doc/info${INFOPATH:+:$INFOPATH}"
-fi
+# LaTeX (newest installed year, if present).
+# TeX Live ships bin/<arch>/man -> ../../texmf-dist/doc/man, so man-db
+# discovers its manpages via PATH without overriding MANPATH.
+() {
+  local -a texlive_bins=("$HOME"/texlive/[0-9][0-9][0-9][0-9]/bin/"${CPUTYPE:-x86_64}"-linux(N/On))
+  if (( ! ${#texlive_bins} )); then
+    texlive_bins=("$HOME"/texlive/[0-9][0-9][0-9][0-9]/bin/*-linux(N/On))
+  fi
+  if (( ${#texlive_bins} )); then
+    local texlive_bin="${texlive_bins[1]}"
+    local texlive_root="${texlive_bin:h:h}"
+    export PATH="$texlive_bin:$PATH"
+    if [[ -d "$texlive_root/texmf-dist/doc/info" ]]; then
+      infopath=("$texlive_root/texmf-dist/doc/info" $infopath)
+      export INFOPATH
+    fi
+  fi
+}

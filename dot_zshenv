@@ -2,5 +2,4 @@
 # Keep this file MINIMAL. Only things that truly every shell needs.
 
 typeset -U PATH
-
-export LANG=en_US.utf8
+typeset -TU INFOPATH infopath

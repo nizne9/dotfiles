@@ -41,9 +41,6 @@ zmodule zsh-users/zsh-completions --fpath src
 # after all modules that add completion definitions.
 zmodule completion
 
-# Sets up zoxide in zsh
-zmodule kiesman99/zim-zoxide
-
 #
 # Modules that must be initialized last
 #
