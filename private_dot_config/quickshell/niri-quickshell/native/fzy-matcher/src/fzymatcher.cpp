@@ -1,12 +1,10 @@
 #include "fzymatcher.h"
 
-#include <QCollator>
+#include <QByteArray>
 #include <QVariant>
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
-#include <string>
 #include <vector>
 
 extern "C" {
@@ -73,8 +71,16 @@ double FzyMatcher::score(const QString &query, const QString &text) const {
 QStringList FzyMatcher::stringListFromVariant(const QVariant &value) {
     QStringList result;
 
-    if (value.canConvert<QStringList>())
-        return value.toStringList();
+    if (value.metaType().id() != QMetaType::QString && value.canConvert<QStringList>()) {
+        const QStringList raw = value.toStringList();
+        result.reserve(raw.size());
+        for (const QString &item : raw) {
+            const QString text = item.trimmed();
+            if (!text.isEmpty())
+                result.push_back(text);
+        }
+        return result;
+    }
 
     const QVariantList list = value.toList();
     result.reserve(list.size());
@@ -85,6 +91,35 @@ QStringList FzyMatcher::stringListFromVariant(const QVariant &value) {
     }
 
     return result;
+}
+
+QString FzyMatcher::foldNonAsciiPreserveAsciiCase(const QString &text) {
+    bool hasNonAscii = false;
+    for (const QChar ch : text) {
+        if (ch.unicode() >= 0x80) {
+            hasNonAscii = true;
+            break;
+        }
+    }
+    if (!hasNonAscii)
+        return text;
+
+    QString out;
+    out.reserve(text.size());
+    qsizetype i = 0;
+    const qsizetype len = text.size();
+    while (i < len) {
+        if (text.at(i).unicode() < 0x80) {
+            out.append(text.at(i));
+            ++i;
+            continue;
+        }
+        const qsizetype start = i;
+        while (i < len && text.at(i).unicode() >= 0x80)
+            ++i;
+        out.append(text.mid(start, i - start).toLower());
+    }
+    return out;
 }
 
 double FzyMatcher::scoreEntry(const QString &needle, const QVariantMap &entry) {
@@ -108,13 +143,21 @@ double FzyMatcher::scoreEntry(const QString &needle, const QVariantMap &entry) {
     best = std::max(best, nameScore);
 
     double genericScore = scoreText(needle, genericName) * 2.0;
-    if (genericScore > 0.0 && startsWithFolded(genericName, needle))
-        genericScore += 150.0;
+    if (genericScore > 0.0) {
+        if (equalsFolded(genericName, needle))
+            genericScore += 200.0;
+        else if (startsWithFolded(genericName, needle))
+            genericScore += 120.0;
+    }
     best = std::max(best, genericScore);
+
+    double idScore = scoreText(needle, id) * 1.5;
+    if (idScore > 0.0 && equalsFolded(id, needle))
+        idScore += 80.0;
+    best = std::max(best, idScore);
 
     best = std::max(best, scoreBestStringList(needle, keywords, 1.0));
     best = std::max(best, scoreBestStringList(needle, categories, 0.3));
-    best = std::max(best, scoreText(needle, id) * 1.5);
     best = std::max(best, scoreText(needle, exec) * 0.8);
     best = std::max(best, scoreText(needle, comment) * 0.3);
 
@@ -125,24 +168,34 @@ double FzyMatcher::scoreText(const QString &needle, const QString &text) {
     if (needle.isEmpty() || text.isEmpty())
         return 0.0;
 
-    const std::string needleUtf8 = needle.toUtf8().toStdString();
-    const std::string haystackUtf8 = text.toUtf8().toStdString();
+    // Lowercase needle for fzy's strcasechr/Unicode folding, while keeping ASCII
+    // uppercase intact in haystack so fzy's CamelCase boundary bonus still works.
+    const QByteArray needleUtf8 = needle.toLower().toUtf8();
+    const QByteArray haystackUtf8 = foldNonAsciiPreserveAsciiCase(text).toUtf8();
 
-    if (needleUtf8.empty() || haystackUtf8.empty())
+    if (needleUtf8.isEmpty() || haystackUtf8.isEmpty())
         return 0.0;
 
-    if (!has_match(needleUtf8.c_str(), haystackUtf8.c_str()))
+    if (!has_match(needleUtf8.constData(), haystackUtf8.constData()))
         return 0.0;
 
-    const score_t raw = match(needleUtf8.c_str(), haystackUtf8.c_str());
-    if (std::isinf(raw) && raw > 0)
-        return 1000.0;
+    // fzy returns SCORE_MIN (-INF) for haystacks longer than MATCH_MAX_LEN (1024),
+    // even when has_match() confirmed a valid match. Keep them with a low positive score.
+    if (haystackUtf8.size() > MATCH_MAX_LEN || needleUtf8.size() > MATCH_MAX_LEN)
+        return 1.0;
+
+    const score_t raw = match(needleUtf8.constData(), haystackUtf8.constData());
+    if (std::isinf(raw) && raw > 0) {
+        // Keep exact-length SCORE_MAX on the same scale as finite contiguous matches
+        // so field-specific bonuses in scoreEntry() control tier ordering cleanly.
+        return std::max(1.0, static_cast<double>(needleUtf8.size()) + 16.0);
+    }
     if (!std::isfinite(raw))
-        return 0.0;
+        return 1.0;
 
-    // fzy scores are usually small floating point values; shift them positive
-    // so every valid fuzzy match beats the no-match sentinel.
-    return raw + 100.0;
+    // Minimum finite fzy gap score across MATCH_MAX_LEN (1024) is > -11; shifting
+    // by +15 keeps every finite fuzzy match positive without inflating field weights.
+    return std::max(1.0, raw + 15.0);
 }
 
 double FzyMatcher::scoreBestStringList(const QString &needle, const QStringList &values, double weight) {

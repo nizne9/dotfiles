@@ -22,6 +22,7 @@ private:
     };
 
     static QStringList stringListFromVariant(const QVariant &value);
+    static QString foldNonAsciiPreserveAsciiCase(const QString &text);
     static double scoreEntry(const QString &needle, const QVariantMap &entry);
     static double scoreText(const QString &needle, const QString &text);
     static double scoreBestStringList(const QString &needle, const QStringList &values, double weight);
