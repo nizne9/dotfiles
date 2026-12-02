@@ -35,8 +35,8 @@ vim.opt.splitbelow = true
 vim.opt.incsearch = true
 vim.opt.hlsearch = true
 
--- 补全（0.11+ 内置 LSP 补全）
-vim.opt.completeopt = { 'menu', 'menuone', 'noselect' }
+-- 补全（0.11+ 内置 LSP 补全，在 plugins/lsp.lua 的 LspAttach 中启用）
+vim.opt.completeopt = { 'menu', 'menuone', 'noselect', 'popup', 'fuzzy' }
 
 -- Folding provider is selected per buffer/window after Treesitter and LSP
 -- capability checks.

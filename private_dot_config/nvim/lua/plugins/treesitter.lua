@@ -14,6 +14,7 @@ local languages = {
   'query',
   'rust',
   'toml',
+  'typst',
   'typescript',
   'vim',
   'vimdoc',
@@ -39,6 +40,13 @@ return {
       })
 
       vim.api.nvim_create_user_command('TSInstallConfigured', function()
+        if vim.fn.executable('tree-sitter') ~= 1 then
+          vim.notify(
+            '[treesitter] Missing required `tree-sitter` CLI (>= 0.26.1). Install `tree-sitter-cli` first.',
+            vim.log.levels.ERROR
+          )
+          return
+        end
         vim.cmd('TSInstall ' .. table.concat(languages, ' '))
       end, {
         desc = 'Install configured Treesitter parsers and queries',

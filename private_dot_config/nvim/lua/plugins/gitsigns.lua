@@ -1,7 +1,7 @@
 return {
   {
     'lewis6991/gitsigns.nvim',
-    event = 'BufReadPre',
+    event = { 'BufReadPre', 'BufNewFile' },
     config = function()
       require('gitsigns').setup({
         signs = {
@@ -21,15 +21,29 @@ return {
 
         on_attach = function(bufnr)
           local gs = require('gitsigns')
-          local map = function(mode, lhs, rhs)
-            vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, silent = true })
+          local map = function(mode, lhs, rhs, desc)
+            vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, silent = true, desc = desc })
           end
 
-          map('n', ']c', function() gs.nav_hunk('next') end)
-          map('n', '[c', function() gs.nav_hunk('prev') end)
-          map('n', '<leader>hs', gs.stage_hunk)
-          map('n', '<leader>hr', gs.reset_hunk)
-          map('n', '<leader>hp', gs.preview_hunk)
+          map('n', ']c', function()
+            if vim.wo.diff then
+              vim.cmd.normal({ ']c', bang = true })
+            else
+              gs.nav_hunk('next')
+            end
+          end, 'Next hunk')
+
+          map('n', '[c', function()
+            if vim.wo.diff then
+              vim.cmd.normal({ '[c', bang = true })
+            else
+              gs.nav_hunk('prev')
+            end
+          end, 'Previous hunk')
+
+          map('n', '<leader>hs', gs.stage_hunk, 'Stage hunk')
+          map('n', '<leader>hr', gs.reset_hunk, 'Reset hunk')
+          map('n', '<leader>hp', gs.preview_hunk, 'Preview hunk')
         end,
       })
     end,

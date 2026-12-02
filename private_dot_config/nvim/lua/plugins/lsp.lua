@@ -10,15 +10,20 @@ local servers = {
   'tinymist',
 }
 
+-- External formatters managed via Mason (`shfmt` is provided by system package).
 local tools = {
   'stylua',
   'goimports',
   'prettier',
   'prettierd',
-  'shfmt',
 }
 
-local lsp_install_command = 'LspInstall ' .. table.concat(servers, ' ')
+local mason_packages = vim.list_extend(vim.deepcopy(servers), tools)
+
+local mason_prereqs = {
+  { bin = 'npm', used_by = 'pyright/bashls/jsonls/yamlls/prettier/prettierd' },
+  { bin = 'go', used_by = 'goimports' },
+}
 
 local ruff_disable_caps = {
   'hoverProvider',
@@ -41,10 +46,27 @@ return {
     },
     config = function()
       require('mason').setup()
-      vim.api.nvim_create_user_command('MasonInstallConfigured', function()
+      vim.api.nvim_create_user_command('MasonInstallConfigured', function(opts)
+        local missing = {}
+        for _, req in ipairs(mason_prereqs) do
+          if vim.fn.executable(req.bin) ~= 1 then
+            table.insert(missing, ('%s (%s)'):format(req.bin, req.used_by))
+          end
+        end
+        if #missing > 0 then
+          local msg = '[mason] Missing required external tools: ' .. table.concat(missing, ', ')
+          if not opts.bang then
+            vim.notify(
+              msg .. '. Install them first, or run :MasonInstallConfigured! to install the rest.',
+              vim.log.levels.ERROR
+            )
+            return
+          end
+          vim.notify(msg .. ' (continuing due to !).', vim.log.levels.WARN)
+        end
         vim.cmd('MasonToolsInstall')
-        vim.cmd(lsp_install_command)
       end, {
+        bang = true,
         desc = 'Install configured Mason tools and LSP servers',
       })
     end,
@@ -54,9 +76,17 @@ return {
     'WhoIsSethDaniel/mason-tool-installer.nvim',
     dependencies = {
       'mason-org/mason.nvim',
+      'mason-org/mason-lspconfig.nvim',
+    },
+    cmd = {
+      'MasonToolsInstall',
+      'MasonToolsInstallSync',
+      'MasonToolsUpdate',
+      'MasonToolsUpdateSync',
+      'MasonToolsClean',
     },
     opts = {
-      ensure_installed = tools,
+      ensure_installed = mason_packages,
       auto_update = false,
       run_on_start = false,
     },
@@ -70,20 +100,14 @@ return {
           pyright = {
             disableOrganizeImports = true,
           },
-          python = {
-            analysis = {
-              autoSearchPaths = true,
-              useLibraryCodeForTypes = true,
-              diagnosticMode = 'openFilesOnly',
-            },
-          },
         },
       })
 
+      -- Do not hardcode `lineLength` here so Ruff LSP and Conform CLI `ruff_format`
+      -- stay aligned at Ruff's 88 default and defer to `pyproject.toml`/`ruff.toml`.
       vim.lsp.config('ruff', {
         init_options = {
           settings = {
-            lineLength = 100,
             fixAll = true,
             organizeImports = true,
             lint = { enable = true, preview = false },
@@ -100,6 +124,32 @@ return {
           end
         end,
       })
+
+      local group = vim.api.nvim_create_augroup('UserLspAttach', { clear = true })
+      vim.api.nvim_create_autocmd('LspAttach', {
+        group = group,
+        callback = function(ev)
+          local client = vim.lsp.get_client_by_id(ev.data.client_id)
+          if not client then
+            return
+          end
+
+          if client:supports_method('textDocument/completion') then
+            vim.lsp.completion.enable(true, client.id, ev.buf, { autotrigger = true })
+          end
+
+          local map = function(lhs, rhs, desc)
+            vim.keymap.set('n', lhs, rhs, { buffer = ev.buf, silent = true, desc = desc })
+          end
+
+          if client:supports_method('textDocument/definition') then
+            map('gd', vim.lsp.buf.definition, 'Go to definition')
+          end
+          if client:supports_method('textDocument/declaration') then
+            map('gD', vim.lsp.buf.declaration, 'Go to declaration')
+          end
+        end,
+      })
     end,
   },
 
@@ -110,6 +160,9 @@ return {
       'neovim/nvim-lspconfig',
     },
     opts = {
+      -- Installation is unified under mason-tool-installer.nvim (`:MasonInstallConfigured`).
+      -- Note: `automatic_enable` only enables servers installed via Mason; system-installed
+      -- LSP binaries outside Mason would require explicit `vim.lsp.enable()`.
       ensure_installed = {},
       automatic_enable = servers,
     },
