@@ -6,6 +6,12 @@
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
 
+-- 禁用无用的远程宿主 provider（纯 Lua 配置不需要，首开 Python 文件可省 ~33ms）
+vim.g.loaded_python3_provider = 0
+vim.g.loaded_node_provider = 0
+vim.g.loaded_perl_provider = 0
+vim.g.loaded_ruby_provider = 0
+
 -- 编辑
 vim.opt.number = true
 vim.opt.relativenumber = true

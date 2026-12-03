@@ -94,11 +94,26 @@ return {
 
   {
     'neovim/nvim-lspconfig',
+    event = { 'BufReadPre', 'BufNewFile' },
     config = function()
+      vim.lsp.config('lua_ls', {
+        settings = {
+          Lua = {
+            workspace = {
+              checkThirdParty = false,
+            },
+            telemetry = {
+              enable = false,
+            },
+          },
+        },
+      })
+
       vim.lsp.config('pyright', {
         settings = {
           pyright = {
             disableOrganizeImports = true,
+            disableTaggedHints = true,
           },
         },
       })
@@ -155,6 +170,8 @@ return {
 
   {
     'mason-org/mason-lspconfig.nvim',
+    event = { 'BufReadPre', 'BufNewFile' },
+    cmd = { 'LspInstall', 'LspUninstall' },
     dependencies = {
       'mason-org/mason.nvim',
       'neovim/nvim-lspconfig',

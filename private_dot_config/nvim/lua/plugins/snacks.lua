@@ -4,9 +4,26 @@ return {
     priority = 900,
     lazy = false,
     opts = {
-      bigfile = { enabled = true },
-      quickfile = { enabled = true },
-      indent = { enabled = true },
+      bigfile = {
+        enabled = true,
+        size = 512 * 1024,
+        setup = function(ctx)
+          if vim.fn.exists(':NoMatchParen') ~= 0 then
+            vim.cmd([[NoMatchParen]])
+          end
+          Snacks.util.wo(0, { foldmethod = 'manual', statuscolumn = '', conceallevel = 0 })
+          vim.b[ctx.buf].completion = false
+          vim.b[ctx.buf].minianimate_disable = true
+          vim.b[ctx.buf].minihipatterns_disable = true
+          vim.b[ctx.buf].snacks_indent = false
+          vim.b[ctx.buf].disable_autoformat = true
+        end,
+      },
+      quickfile = { enabled = false },
+      indent = {
+        enabled = true,
+        animate = { enabled = false },
+      },
       picker = { enabled = true },
       explorer = { enabled = true },
     },

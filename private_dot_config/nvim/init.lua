@@ -1,3 +1,8 @@
+-- Enable Lua bytecode cache before loading core modules and lazy.nvim.
+if vim.loader then
+  vim.loader.enable()
+end
+
 -- Bootstrap lazy.nvim and load core modules
 require('core.options')
 require('core.keymaps')
