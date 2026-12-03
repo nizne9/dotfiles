@@ -7,3 +7,5 @@
 	quotepath = false
 [merge]
 	conflictStyle = zdiff3
+[feature]
+	manyFiles = true

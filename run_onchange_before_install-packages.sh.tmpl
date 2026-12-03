@@ -27,7 +27,21 @@ distro="${ID:-unknown}"
 
 case "$distro" in
   arch)
-    installed() { pacman -Qq "$1" >/dev/null 2>&1; }
+    # Batch dependency check in one pacman invocation (~16ms vs ~980ms for a
+    # per-package pacman -Qq loop). pacman -T prints each unsatisfied package
+    # and exits 127 when any are missing, 0 when all are satisfied.
+    collect_missing() {
+      missing=()
+      (( $# )) || return 0
+      local out status=0
+      out="$(pacman -T -- "$@")" || status=$?
+      if (( status != 0 && status != 127 )); then
+        return "$status"
+      fi
+      if [[ -n "$out" ]]; then
+        mapfile -t missing <<< "$out"
+      fi
+    }
     # Official-repo packages install non-interactively via pacman. AUR
     # packages are deliberately left to the user: builds, paru's review
     # prompts and base-devel requirements do not belong in apply's
@@ -73,10 +87,8 @@ collect "packages/$distro/desktop.txt" "packages/$distro/desktop-{{ get . "deskt
 
 # Fast path when everything is installed, so apply does not prompt for
 # sudo on every run.
-missing=()
-for pkg in "${packages[@]}"; do
-  installed "$pkg" || missing+=("$pkg")
-done
+(( ${#packages[@]} )) || exit 0
+collect_missing "${packages[@]}"
 (( ${#missing[@]} )) || exit 0
 
 install_missing "${missing[@]}"

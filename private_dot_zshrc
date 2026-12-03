@@ -22,6 +22,9 @@ setopt HIST_IGNORE_ALL_DUPS
 bindkey -v
 export KEYTIMEOUT=5
 
+# Prompt vi-mode indicator (kept in a variable so asciiship's PS1 needs no subshell)
+typeset -g _prompt_vimode='%#'
+
 # Cursor shape per vi mode: steady block (normal), steady beam (insert)
 # DECSCUSR: 1=blink block, 2=steady block, 5=steady beam, 6=blink beam
 if [[ ${TERM:-} != dumb ]]; then
@@ -30,13 +33,20 @@ if [[ ${TERM:-} != dumb ]]; then
 
   zle-keymap-select() {
     case $KEYMAP in
-      vicmd) _cursor_block ;;
-      viins|main|'') _cursor_beam ;;
+      vicmd)
+        _prompt_vimode='%S%#%s'
+        _cursor_block
+        ;;
+      viins|main|'')
+        _prompt_vimode='%#'
+        _cursor_beam
+        ;;
     esac
   }
   zle -N zle-keymap-select
 
   zle-line-init() {
+    _prompt_vimode='%#'
     zle -K viins
     _cursor_beam
   }
@@ -173,9 +183,57 @@ if (( ${+widgets[history-substring-search-up]} )); then
   bindkey -M vicmd 'j' history-substring-search-down
 fi
 
-# zoxide (direct eval avoids zim-zoxide's concurrent disk-overwrite race).
+# Replace asciiship's $(prompt-pwd) and $(_prompt_asciiship_vimode) command
+# substitutions with pure prompt escapes / variables (eliminates 2 subshell
+# forks per prompt draw without changing visual output).
+if [[ ${PS1:-} == *'$(prompt-pwd)'* || ${PS1:-} == *'$(_prompt_asciiship_vimode)'* ]]; then
+  _prompt_vimode_reset() { _prompt_vimode='%#'; }
+  precmd_functions+=(_prompt_vimode_reset)
+  if [[ ${functions[prompt-pwd]:-} == ($'\t'|)'print ${(D)PWD}' ]]; then
+    PS1=${PS1//'$(prompt-pwd)'/'%~'}
+  else
+    typeset -g _prompt_pwd=''
+    _prompt_pwd_update() { _prompt_pwd=$(prompt-pwd); }
+    precmd_functions+=(_prompt_pwd_update)
+    PS1=${PS1//'$(prompt-pwd)'/'${_prompt_pwd}'}
+  fi
+  PS1=${PS1//'$(_prompt_asciiship_vimode)'/'${_prompt_vimode}'}
+fi
+
+# zoxide: cache init script in XDG cache with atomic temp-file writes and
+# zcompile so concurrent shells never race and startup avoids forking zoxide.
 if (( ${+commands[zoxide]} )); then
-  eval "$(zoxide init zsh --cmd cd)"
+  () {
+    local cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
+    local cache_file="$cache_dir/zoxide.zsh"
+    local tmp_file tmp_zwc
+    if [[ ! ( -r "$cache_file" && -s "$cache_file" && "$cache_file" -nt "${commands[zoxide]}" ) ]]; then
+      tmp_file="$cache_dir/.zoxide.zsh.$$.$RANDOM"
+      if command mkdir -p "$cache_dir" 2>/dev/null && \
+         command zoxide init zsh --cmd cd >| "$tmp_file" 2>/dev/null && \
+         [[ -s "$tmp_file" ]] && \
+         command mv -f "$tmp_file" "$cache_file" 2>/dev/null; then
+        tmp_zwc="$cache_dir/.zoxide.zsh.$$.$RANDOM.zwc"
+        if zcompile -UR "$tmp_zwc" "$cache_file" 2>/dev/null; then
+          command mv -f "$tmp_zwc" "${cache_file}.zwc" 2>/dev/null || command rm -f "$tmp_zwc" 2>/dev/null
+        else
+          command rm -f "$tmp_zwc" 2>/dev/null
+        fi
+      else
+        command rm -f "$tmp_file" 2>/dev/null
+        eval "$(command zoxide init zsh --cmd cd)"
+        return
+      fi
+    elif [[ ! ( -r "${cache_file}.zwc" && "${cache_file}.zwc" -nt "$cache_file" ) ]]; then
+      tmp_zwc="$cache_dir/.zoxide.zsh.$$.$RANDOM.zwc"
+      if zcompile -UR "$tmp_zwc" "$cache_file" 2>/dev/null; then
+        command mv -f "$tmp_zwc" "${cache_file}.zwc" 2>/dev/null || command rm -f "$tmp_zwc" 2>/dev/null
+      else
+        command rm -f "$tmp_zwc" 2>/dev/null
+      fi
+    fi
+    source "$cache_file"
+  }
 fi
 
 # pkgfile: suggest packages that provide a missing command. Database is
@@ -191,7 +249,41 @@ if [[ -x "$HOME/.local/share/fnm/fnm" ]]; then
   export PATH="$HOME/.local/share/fnm:$PATH"
 fi
 if (( ${+commands[fnm]} )); then
-  eval "$(fnm env --use-on-cd --shell zsh)"
+  typeset -ga _fnm_lazy_cmds=(fnm)
+  if [[ -d "${FNM_DIR:-$HOME/.local/share/fnm}/aliases/default/bin" ]]; then
+    export PATH="${FNM_DIR:-$HOME/.local/share/fnm}/aliases/default/bin:$PATH"
+  else
+    _fnm_lazy_cmds+=(node npm npx pnpm)
+  fi
+
+  _fnm_lazy_load() {
+    local _cmd
+    for _cmd in "${_fnm_lazy_cmds[@]}"; do
+      (( ${+functions[$_cmd]} )) && unfunction "$_cmd"
+    done
+    unset _fnm_lazy_cmds
+    add-zsh-hook -d chpwd _fnm_lazy_chpwd 2>/dev/null
+    unfunction _fnm_lazy_chpwd _fnm_lazy_load 2>/dev/null
+    eval "$(command fnm env --use-on-cd --shell zsh)"
+  }
+
+  () {
+    local _cmd
+    for _cmd in "${_fnm_lazy_cmds[@]}"; do
+      functions[$_cmd]="_fnm_lazy_load && $_cmd \"\$@\""
+    done
+  }
+
+  _fnm_lazy_chpwd() {
+    if [[ -f .nvmrc || -f .node-version ]]; then
+      _fnm_lazy_load && _fnm_autoload_hook
+    fi
+  }
+  (( ${+functions[add-zsh-hook]} )) || autoload -Uz add-zsh-hook
+  add-zsh-hook chpwd _fnm_lazy_chpwd
+  if [[ -f .nvmrc || -f .node-version ]]; then
+    _fnm_lazy_load && _fnm_autoload_hook
+  fi
 fi
 
 export MANPAGER='nvim +Man!'
