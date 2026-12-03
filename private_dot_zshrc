@@ -224,7 +224,7 @@ if (( ${+commands[zoxide]} )); then
         eval "$(command zoxide init zsh --cmd cd)"
         return
       fi
-    elif [[ ! ( -r "${cache_file}.zwc" && "${cache_file}.zwc" -nt "$cache_file" ) ]]; then
+    elif [[ ! -r "${cache_file}.zwc" || "$cache_file" -nt "${cache_file}.zwc" ]]; then
       tmp_zwc="$cache_dir/.zoxide.zsh.$$.$RANDOM.zwc"
       if zcompile -UR "$tmp_zwc" "$cache_file" 2>/dev/null; then
         command mv -f "$tmp_zwc" "${cache_file}.zwc" 2>/dev/null || command rm -f "$tmp_zwc" 2>/dev/null
@@ -282,7 +282,7 @@ if (( ${+commands[fnm]} )); then
   (( ${+functions[add-zsh-hook]} )) || autoload -Uz add-zsh-hook
   add-zsh-hook chpwd _fnm_lazy_chpwd
   if [[ -f .nvmrc || -f .node-version ]]; then
-    _fnm_lazy_load && _fnm_autoload_hook
+    _fnm_lazy_load
   fi
 fi
 
