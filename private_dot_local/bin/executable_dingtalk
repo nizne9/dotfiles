@@ -1,0 +1,25 @@
+#!/bin/bash -e
+# 钉钉投屏修复启动器
+# 不经过 /usr/bin/dingtalk（那份脚本缺少 QT_PLUGIN_PATH 和 dtwebview 的
+# LD_LIBRARY_PATH，会导致投屏引擎 tblive 初始化失败并卡死整个客户端）
+export QT_QPA_PLATFORM=xcb
+export QT_AUTO_SCREEN_SCALE_FACTOR=1
+export QT_PLUGIN_PATH=/opt/dingtalk/release
+export LD_LIBRARY_PATH=/opt/dingtalk/release/plugins/dtwebview${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+
+# Wayland 屏幕共享 hook：把引擎的 X11 抓屏替换为 portal/PipeWire 真实画面
+# （安装 dingtalk-wayland-screenshare-rust-git 后自动生效）
+for so in \
+    /usr/lib/dingtalk/libdingtalk_hook.so \
+    /usr/lib/libdingtalk_wayland_screenshare.so \
+    /usr/lib/dingtalk-wayland-screenshare/libdingtalk_wayland_screenshare.so \
+    /usr/lib/libdingtalk_hook.so
+do
+    if [ -f "$so" ]; then
+        export LD_PRELOAD="$so${LD_PRELOAD:+:$LD_PRELOAD}"
+        break
+    fi
+done
+
+cd /opt/dingtalk/release
+exec ./com.alibabainc.dingtalk "$@"

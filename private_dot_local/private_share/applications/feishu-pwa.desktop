@@ -1,0 +1,15 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Feishu (PWA)
+Name[zh_CN]=飞书 (PWA)
+GenericName=Feishu
+GenericName[zh_CN]=飞书
+Comment=Feishu web app in Brave (native Wayland, low memory)
+Comment[zh_CN]=Brave 网页版飞书（原生 Wayland、低内存）
+Exec=brave --app=https://www.feishu.cn/messenger/
+Icon=bytedance-feishu
+Terminal=false
+StartupNotify=true
+StartupWMClass=brave-www.feishu.cn__messenger_-Default
+Categories=Office;

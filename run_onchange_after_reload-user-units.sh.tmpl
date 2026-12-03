@@ -7,6 +7,7 @@ set -euo pipefail
 # Re-run when any managed user unit, drop-in, or watched daemon/config changes.
 {{ range $units }}# {{ base . }}: {{ include . | sha256sum }}
 {{ end }}# foot-server-override: {{ include "private_dot_config/systemd/user/foot-server.service.d/override.conf" | sha256sum }}
+# nutstore-override: {{ include `private_dot_config/systemd/user/app-nutstore\x2ddaemon@autostart.service.d/override.conf` | sha256sum }}
 # panel-refresh.py: {{ include "private_dot_config/niri/panel-refresh.py" | sha256sum }}
 # kanshi-config: {{ include "private_dot_config/kanshi/config" | sha256sum }}
 
