@@ -1,0 +1,518 @@
+#!/usr/bin/env python3
+"""Snapshot the current live niri display layout into a kanshi profile.
+
+Typical workflow:
+  1. Adjust resolution/scale/rotation/position visually in `wdisplays`.
+  2. Run `kanshi-save [profile-name]` to persist the layout for this exact set
+     of connected monitors and reload kanshi.
+
+Saved profiles live in `$XDG_CONFIG_HOME/kanshi/saved.conf` (included by
+`kanshi/config` ahead of static profiles and fallbacks). The internal panel's
+`mode` is deliberately omitted so `niri-panel-refresh.service` keeps managing
+AC/battery refresh rates without hotplug flicker.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+
+
+SOCKET_TIMEOUT = 5.0
+INTERNAL_PREFIX = "eDP-"
+HEADER_COMMENT = """# Local kanshi profiles saved by `kanshi-save`.
+# Included by ~/.config/kanshi/config before static profiles and fallbacks.
+# Managed via BEGIN/END markers; manual edits outside markers are preserved.
+"""
+BLOCK_BEGIN_RE = re.compile(
+    r"^# >>> kanshi-save name=(?P<name>\S+) key=(?P<key>\S+)\s*$"
+)
+BLOCK_END_RE = re.compile(r"^# <<< kanshi-save\s*$")
+
+TRANSFORM_MAP = {
+    "normal": "normal",
+    "90": "90",
+    "180": "180",
+    "270": "270",
+    "flipped": "flipped",
+    "flipped90": "flipped-90",
+    "flipped-90": "flipped-90",
+    "flipped180": "flipped-180",
+    "flipped-180": "flipped-180",
+    "flipped270": "flipped-270",
+    "flipped-270": "flipped-270",
+}
+
+
+@dataclass(frozen=True)
+class SavedBlock:
+    name: str
+    key: str
+    lines: tuple[str, ...]
+
+
+def get_config_dir() -> Path:
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    base = Path(xdg) if xdg else Path.home() / ".config"
+    return base / "kanshi"
+
+
+def get_niri_socket_path() -> str:
+    path = os.environ.get("NIRI_SOCKET", "").strip()
+    if not path:
+        raise RuntimeError("NIRI_SOCKET environment variable is not set")
+    return path
+
+
+def _recv_line(sock: socket.socket) -> str:
+    buf = bytearray()
+    while True:
+        chunk = sock.recv(65536)
+        if not chunk:
+            break
+        nl = chunk.find(b"\n")
+        if nl != -1:
+            buf.extend(chunk[:nl])
+            return buf.decode("utf-8")
+        buf.extend(chunk)
+    if not buf:
+        raise EOFError("niri IPC socket closed without response")
+    return buf.decode("utf-8")
+
+
+def get_niri_outputs(socket_path: str) -> dict[str, dict]:
+    wire = b'"Outputs"\n'
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(SOCKET_TIMEOUT)
+        sock.connect(socket_path)
+        sock.sendall(wire)
+        response = json.loads(_recv_line(sock))
+    if not isinstance(response, dict):
+        raise RuntimeError(f"Unexpected niri IPC response: {response!r}")
+    if "Err" in response:
+        raise RuntimeError(f"niri IPC error: {response['Err']}")
+    ok = response.get("Ok")
+    if not isinstance(ok, dict) or not isinstance(ok.get("Outputs"), dict):
+        raise RuntimeError(f"Unexpected Outputs reply: {response!r}")
+    return ok["Outputs"]
+
+
+def _edid_field(value: object) -> str:
+    text = str(value).strip() if value is not None else ""
+    return text if text else "Unknown"
+
+
+def edid_identifier(output: dict) -> str:
+    return " ".join(
+        (
+            _edid_field(output.get("make")),
+            _edid_field(output.get("model")),
+            _edid_field(output.get("serial")),
+        )
+    )
+
+
+def resolve_criteria(outputs: dict[str, dict], use_connectors: bool) -> dict[str, str]:
+    """Choose kanshi output criteria per connector, guarding against duplicate EDIDs."""
+    raw: dict[str, str] = {}
+    counts: dict[str, int] = {}
+    for name, info in sorted(outputs.items()):
+        if use_connectors or name.startswith(INTERNAL_PREFIX):
+            crit = name
+        else:
+            crit = edid_identifier(info)
+        raw[name] = crit
+        counts[crit] = counts.get(crit, 0) + 1
+
+    duplicates = {crit for crit, count in counts.items() if count > 1}
+    if duplicates:
+        print(
+            "Warning: duplicate EDID identifier(s) detected "
+            f"({', '.join(sorted(duplicates))}); falling back to connector names for them.",
+            file=sys.stderr,
+        )
+        for name, crit in list(raw.items()):
+            if crit in duplicates:
+                raw[name] = name
+    return raw
+
+
+def normalize_transform(raw: object) -> str:
+    key = str(raw or "normal").strip().lower()
+    if key not in TRANSFORM_MAP:
+        raise RuntimeError(f"Unsupported transform value from niri: {raw!r}")
+    return TRANSFORM_MAP[key]
+
+
+def format_refresh_hz(refresh_mhz: int) -> str:
+    if refresh_mhz % 1000 == 0:
+        return f"{refresh_mhz // 1000}Hz"
+    return f"{refresh_mhz / 1000.0:.3f}".rstrip("0").rstrip(".") + "Hz"
+
+
+def format_scale(scale: object) -> str:
+    value = float(scale)
+    if value.is_integer():
+        return f"{value:.1f}"
+    return f"{value:.6f}".rstrip("0").rstrip(".")
+
+
+def kanshi_quote(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def canonical_key(criteria: list[str]) -> str:
+    """Stable single-token fingerprint for a connected monitor set."""
+    slugs = []
+    for crit in sorted(criteria):
+        token = re.sub(r"[^A-Za-z0-9._-]+", "_", crit).strip("_")
+        slugs.append(token or "output")
+    return "+".join(slugs)
+
+
+def default_profile_name(outputs: dict[str, dict], criteria_map: dict[str, str]) -> str:
+    parts: list[str] = []
+    for name in sorted(outputs):
+        if name.startswith(INTERNAL_PREFIX):
+            parts.append("edp")
+            continue
+        info = outputs[name]
+        serial = _edid_field(info.get("serial"))
+        model = _edid_field(info.get("model"))
+        raw = serial if serial not in {"Unknown", "FFFFFFFF"} else model
+        slug = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
+        if not slug:
+            slug = re.sub(r"[^a-z0-9]+", "-", criteria_map[name].lower()).strip("-")
+        parts.append(slug[:20] or "ext")
+    return "saved-" + "-".join(parts)
+
+
+def validate_profile_name(name: str) -> str:
+    cleaned = name.strip()
+    if not cleaned or any(ch.isspace() or ch in '"{}#\\' for ch in cleaned):
+        raise ValueError(
+            f"Invalid profile name {name!r}: must be non-empty without whitespace or quotes"
+        )
+    return cleaned
+
+
+def render_profile(
+    profile_name: str,
+    outputs: dict[str, dict],
+    criteria_map: dict[str, str],
+    include_internal_mode: bool = False,
+) -> tuple[str, str]:
+    """Render a kanshi profile block and return (canonical_key, block_text)."""
+    if not outputs:
+        raise RuntimeError("No outputs reported by niri")
+
+    def sort_key(item: tuple[str, dict]) -> tuple[int, int, int, str]:
+        name, info = item
+        logical = info.get("logical")
+        if logical is None:
+            return (2, 0, 0, name)
+        is_internal = 0 if name.startswith(INTERNAL_PREFIX) else 1
+        return (is_internal, int(logical["x"]), int(logical["y"]), name)
+
+    lines = [f"profile {kanshi_quote(profile_name)} {{"]
+    for name, info in sorted(outputs.items(), key=sort_key):
+        crit = kanshi_quote(criteria_map[name])
+        logical = info.get("logical")
+        current_idx = info.get("current_mode")
+        modes = info.get("modes") or []
+
+        if logical is None or current_idx is None:
+            lines.append(f"\toutput {crit} disable")
+            continue
+
+        if not (0 <= current_idx < len(modes)):
+            raise RuntimeError(f"Invalid current_mode index {current_idx!r} on {name}")
+        mode = modes[current_idx]
+        tokens = ["enable"]
+
+        if include_internal_mode or not name.startswith(INTERNAL_PREFIX):
+            mode_spec = (
+                f"{int(mode['width'])}x{int(mode['height'])}"
+                f"@{format_refresh_hz(int(mode['refresh_rate']))}"
+            )
+            if info.get("is_custom_mode"):
+                tokens.extend(["mode", "--custom", mode_spec])
+            else:
+                tokens.extend(["mode", mode_spec])
+
+        tokens.extend(["scale", format_scale(logical["scale"])])
+        tokens.extend(["transform", normalize_transform(logical.get("transform"))])
+        tokens.extend(["position", f"{int(logical['x'])},{int(logical['y'])}"])
+
+        if info.get("vrr_enabled"):
+            tokens.extend(["adaptive_sync", "on"])
+
+        lines.append(f"\toutput {crit} {' '.join(tokens)}")
+
+    lines.append("}")
+    key = canonical_key(list(criteria_map.values()))
+    return key, "\n".join(lines)
+
+
+def parse_saved_file(text: str) -> tuple[list[str], list[SavedBlock]]:
+    """Split saved.conf into preserved outside lines and managed SavedBlock entries."""
+    preserved: list[str] = []
+    blocks: list[SavedBlock] = []
+    lines = text.splitlines()
+    idx = 0
+    while idx < len(lines):
+        match = BLOCK_BEGIN_RE.match(lines[idx])
+        if not match:
+            preserved.append(lines[idx])
+            idx += 1
+            continue
+        name = match.group("name")
+        key = match.group("key")
+        block_lines = [lines[idx]]
+        idx += 1
+        closed = False
+        while idx < len(lines):
+            block_lines.append(lines[idx])
+            if BLOCK_END_RE.match(lines[idx]):
+                closed = True
+                idx += 1
+                break
+            idx += 1
+        if not closed:
+            raise RuntimeError(f"Unterminated kanshi-save block for {name!r}")
+        blocks.append(SavedBlock(name=name, key=key, lines=tuple(block_lines)))
+    return preserved, blocks
+
+
+def compose_saved_file(preserved: list[str], blocks: list[SavedBlock]) -> str:
+    # Trim trailing blank lines in preserved header/manual content.
+    header_lines = list(preserved)
+    while header_lines and not header_lines[-1].strip():
+        header_lines.pop()
+
+    if not header_lines:
+        header_text = HEADER_COMMENT.rstrip("\n")
+    else:
+        header_text = "\n".join(header_lines)
+
+    chunks = [header_text]
+    for block in blocks:
+        chunks.append("\n".join(block.lines))
+    return "\n\n".join(chunks) + "\n"
+
+
+def validate_kanshi_syntax(config_path: Path) -> None:
+    """Syntax-check a kanshi config file without connecting to the live compositor."""
+    env = os.environ.copy()
+    env["WAYLAND_DISPLAY"] = "__kanshi_save_syntax_check__"
+    proc = subprocess.run(
+        ["kanshi", "-c", str(config_path)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    stderr = proc.stderr.strip()
+    if "failed to parse" in stderr or "Could not parse" in stderr or "syntax error" in stderr:
+        raise RuntimeError(f"Generated kanshi config failed syntax validation:\n{stderr}")
+
+
+def write_atomic(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def reload_kanshi() -> None:
+    proc = subprocess.run(
+        ["kanshictl", "reload"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}"
+        raise RuntimeError(f"kanshictl reload failed: {detail}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Snapshot the current niri display layout into kanshi's saved.conf."
+    )
+    parser.add_argument(
+        "name",
+        nargs="?",
+        help="Optional profile name (defaults to a name derived from connected displays)",
+    )
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List profiles currently saved in saved.conf",
+    )
+    parser.add_argument(
+        "--delete",
+        metavar="NAME",
+        help="Remove a saved profile by name and reload kanshi",
+    )
+    parser.add_argument(
+        "--delete-current",
+        action="store_true",
+        help="Remove the saved profile matching the currently connected monitors",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the generated profile without writing saved.conf or reloading",
+    )
+    parser.add_argument(
+        "--to-stdout",
+        action="store_true",
+        help="Print only the raw kanshi profile block to stdout (implies --dry-run)",
+    )
+    parser.add_argument(
+        "--use-connectors",
+        action="store_true",
+        help="Match external displays by connector name (DP-1, HDMI-A-1) instead of EDID",
+    )
+    parser.add_argument(
+        "--include-internal-mode",
+        action="store_true",
+        help="Also emit mode for eDP-* (by default omitted for niri-panel-refresh.service)",
+    )
+    parser.add_argument(
+        "--no-reload",
+        action="store_true",
+        help="Update saved.conf without calling kanshictl reload",
+    )
+    parser.add_argument(
+        "--saved-file",
+        type=Path,
+        default=get_config_dir() / "saved.conf",
+        help="Path to the managed saved profiles file",
+    )
+    args = parser.parse_args()
+
+    saved_path: Path = args.saved_file
+    existing_text = saved_path.read_text(encoding="utf-8") if saved_path.exists() else HEADER_COMMENT
+    preserved, blocks = parse_saved_file(existing_text)
+
+    if args.list:
+        if not blocks:
+            print(f"No saved profiles in {saved_path}")
+            return 0
+        for block in blocks:
+            print(f"{block.name}\t({block.key})")
+        return 0
+
+    if args.delete or args.delete_current:
+        if args.delete_current:
+            outputs = get_niri_outputs(get_niri_socket_path())
+            criteria_map = resolve_criteria(outputs, use_connectors=args.use_connectors)
+            target_key = canonical_key(list(criteria_map.values()))
+            kept = [b for b in blocks if b.key != target_key]
+            removed = [b.name for b in blocks if b.key == target_key]
+        else:
+            kept = [b for b in blocks if b.name != args.delete]
+            removed = [b.name for b in blocks if b.name == args.delete]
+
+        if not removed:
+            print("No matching saved profile found.", file=sys.stderr)
+            return 1
+
+        new_text = compose_saved_file(preserved, kept)
+        if args.dry_run:
+            print(f"Would remove: {', '.join(removed)}")
+            return 0
+
+        write_atomic(saved_path, new_text)
+        print(f"Removed {', '.join(removed)} from {saved_path}")
+        if not args.no_reload:
+            reload_kanshi()
+            print("Reloaded kanshi.")
+        return 0
+
+    outputs = get_niri_outputs(get_niri_socket_path())
+    criteria_map = resolve_criteria(outputs, use_connectors=args.use_connectors)
+    profile_name = (
+        validate_profile_name(args.name)
+        if args.name
+        else default_profile_name(outputs, criteria_map)
+    )
+    key, profile_text = render_profile(
+        profile_name,
+        outputs,
+        criteria_map,
+        include_internal_mode=args.include_internal_mode,
+    )
+
+    if args.to_stdout or args.dry_run:
+        print(profile_text)
+        return 0
+
+    wrapped_lines = (
+        f"# >>> kanshi-save name={profile_name} key={key}",
+        *profile_text.splitlines(),
+        "# <<< kanshi-save",
+    )
+    new_block = SavedBlock(name=profile_name, key=key, lines=wrapped_lines)
+
+    replaced: list[str] = []
+    updated_blocks: list[SavedBlock] = []
+    inserted = False
+    for block in blocks:
+        if block.key == key or block.name == profile_name:
+            replaced.append(block.name)
+            if not inserted:
+                updated_blocks.append(new_block)
+                inserted = True
+        else:
+            updated_blocks.append(block)
+    if not inserted:
+        updated_blocks.append(new_block)
+
+    new_text = compose_saved_file(preserved, updated_blocks)
+
+    # Syntax-check the standalone saved file before writing.
+    with tempfile.NamedTemporaryFile("w", suffix=".conf", encoding="utf-8", delete=False) as tmp:
+        tmp.write(new_text)
+        tmp_check_path = Path(tmp.name)
+    try:
+        validate_kanshi_syntax(tmp_check_path)
+    finally:
+        tmp_check_path.unlink(missing_ok=True)
+
+    write_atomic(saved_path, new_text)
+    if replaced:
+        print(f"Updated profile {profile_name!r} (replaced {', '.join(replaced)}) in {saved_path}")
+    else:
+        print(f"Saved profile {profile_name!r} to {saved_path}")
+
+    if not args.no_reload:
+        reload_kanshi()
+        print("Reloaded kanshi.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, RuntimeError, EOFError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        raise SystemExit(1)

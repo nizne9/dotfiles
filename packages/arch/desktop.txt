@@ -6,6 +6,7 @@ niri
 foot
 foot-terminfo
 kanshi
+wdisplays
 udiskie
 solaar
 xwayland-satellite

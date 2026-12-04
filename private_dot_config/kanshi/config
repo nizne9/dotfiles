@@ -23,14 +23,17 @@
 # Matching is exact on the set of connected outputs (kanshi(1)); the desk
 # profiles cover the known monitor combinations, followed by wildcard
 # fallbacks for arbitrary projectors/external monitors:
-#   laptop               {eDP-1}
-#   docked-dp1           {eDP-1, DP-1}
-#   docked-hdmi1         {eDP-1, HDMI-A-1 (GG1VN556)}
-#   docked-hdmi-gg1vl859 {eDP-1, HDMI-A-1 (GG1VL859)}
-#   docked-triple        {eDP-1, DP-1, HDMI-A-1}
-#   docked-n27e          {eDP-1, N27E}
-#   fallback-external    {eDP-1, ...*}
-#   fallback-any         {...*}
+#   saved.conf              (local profiles captured via `kanshi-save`, first)
+#   laptop                  {eDP-1}
+#   docked-dp1              {eDP-1, GG1VL994}
+#   docked-dp-ge1fg147      {eDP-1, GE1FG147}
+#   docked-hdmi1            {eDP-1, GG1VN556}
+#   docked-hdmi-gg1vl859    {eDP-1, GG1VL859}
+#   docked-triple           {eDP-1, GG1VN556, GG1VL994}
+#   docked-triple-ge1fg147  {eDP-1, GG1VL859, GE1FG147}
+#   docked-n27e             {eDP-1, N27E}
+#   fallback-external       {eDP-1, ...*}
+#   fallback-any            {...*}
 #
 # External monitors match their EDID identity so connecting a different
 # model to the same port cannot inherit an incompatible mode or rotation.
@@ -75,6 +78,13 @@ output "Lectron Company Ltd LECOO M2721UL GG1VL859" {
 	scale 2.0
 }
 
+# Second desk USB-C DP portrait panel (pivoted clockwise 90° = transform 270).
+output "Lectron Company Ltd LECOO M2721UL GE1FG147" {
+	mode 3840x2160@59.999Hz
+	scale 2.0
+	transform 270
+}
+
 # N27E at the second desk. Its reported serial is generic, so this
 # identifier distinguishes the model but not multiple identical units.
 output "Lectron Company Ltd N27E FFFFFFFF" {
@@ -82,6 +92,11 @@ output "Lectron Company Ltd N27E FFFFFFFF" {
 	scale 1.0
 	transform normal
 }
+
+# Local profiles captured from live layouts (e.g. after dragging in wdisplays)
+# via `kanshi-save`. Included ahead of static profiles so explicit overrides
+# win; initialized by chezmoi create_saved.conf so include never fails.
+include ~/.config/kanshi/saved.conf
 
 # --- Profiles ------------------------------------------------------------
 
@@ -96,6 +111,11 @@ profile "laptop" {
 profile "docked-dp1" {
 	output "eDP-1" position 0,503
 	output "Lectron Company Ltd LECOO M2721UL GG1VL994" position 1463,0
+}
+
+profile "docked-dp-ge1fg147" {
+	output "eDP-1" position 0,503
+	output "Lectron Company Ltd LECOO M2721UL GE1FG147" position 1463,0
 }
 
 # Docked over HDMI only: internal panel + the landscape panel.
@@ -124,6 +144,13 @@ profile "docked-triple" {
 	output "eDP-1" position 0,503
 	output "Lectron Company Ltd LECOO M2721UL GG1VN556" position 1463,420
 	output "Lectron Company Ltd LECOO M2721UL GG1VL994" position 3383,0
+}
+
+# Second triple-monitor desk, left to right: laptop -> landscape HDMI (GG1VL859) -> portrait DP (GE1FG147).
+profile "docked-triple-ge1fg147" {
+	output "eDP-1" position 0,503
+	output "Lectron Company Ltd LECOO M2721UL GG1VL859" position 1463,420
+	output "Lectron Company Ltd LECOO M2721UL GE1FG147" position 3383,0
 }
 
 # Second desk: laptop on the left, landscape N27E on the right.
