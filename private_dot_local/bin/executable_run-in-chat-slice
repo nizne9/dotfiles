@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Launch a chat/IM desktop application inside app-chat.slice with lowered CPU
+# priority (nice 10). Never sets a fixed --unit= name so re-invoking the icon
+# or opening deep links (%u/%U) while the app is running never collides.
+if (( $# < 2 )); then
+  printf 'Usage: %s <description> <command> [args...]\n' "${0##*/}" >&2
+  exit 2
+fi
+
+desc=$1
+shift
+
+if command -v systemd-run >/dev/null 2>&1 && \
+   command -v systemctl >/dev/null 2>&1 && \
+   systemctl --user show-environment >/dev/null 2>&1; then
+  exec systemd-run --user --scope --collect --quiet \
+    --slice=app-chat.slice \
+    --description="$desc" \
+    -- nice -n 10 "$@"
+fi
+
+exec nice -n 10 "$@"

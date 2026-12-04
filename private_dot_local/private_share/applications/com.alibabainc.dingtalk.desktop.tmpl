@@ -1,0 +1,14 @@
+[Desktop Entry]
+Categories=Chat;Network;
+Comment=DingTalk desktop client
+TryExec=/opt/dingtalk/release/com.alibabainc.dingtalk
+Exec={{ .chezmoi.homeDir }}/.local/bin/run-in-chat-slice DingTalk {{ .chezmoi.homeDir }}/.local/bin/dingtalk %U
+GenericName=dingtalk
+Icon=dingtalk
+Keywords=im;chat;meeting;
+MimeType=x-scheme-handler/dingtalk;
+Name=DingTalk
+Name[zh_CN]=钉钉
+StartupWMClass=com.alibabainc.dingtalk
+Terminal=false
+Type=Application

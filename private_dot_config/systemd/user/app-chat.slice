@@ -1,0 +1,6 @@
+[Unit]
+Description=Background IM and chat applications slice
+
+[Slice]
+CPUWeight=20
+MemoryMax=6.5G
