@@ -1,11 +1,27 @@
 {{- $machineRole := promptChoiceOnce . "machineRole" "Machine role" (list "server" "desktop") "server" -}}
 {{- $desktopShell := "niri-quickshell" -}}
-{{- if eq $machineRole "desktop" -}}
+{{- if and (eq $machineRole "desktop") (eq .chezmoi.os "linux") -}}
 {{-   $desktopShell = promptChoiceOnce . "desktopShell" "Desktop shell" (list "niri-quickshell" "noctalia" "dux-shell") "niri-quickshell" -}}
 {{- end -}}
+{{- if eq $machineRole "desktop" }}
+encryption = "age"
+
+[age]
+{{-   if eq .chezmoi.os "windows" }}
+    identity = {{ joinPath .chezmoi.homeDir "AppData" "Roaming" "sops" "age" "keys.txt" | quote }}
+{{-   else }}
+    identity = {{ joinPath .chezmoi.homeDir ".config" "sops" "age" "keys.txt" | quote }}
+{{-   end }}
+    recipients = [
+        # Keep in sync with proxy-configs/.sops.yaml (per-device + offline recovery).
+        "age14wdxtuvvd7pc0pj38xec40f4w236jgcwunt89w5j52r2c6gxpy0ssxqkwy", # pulsar
+        "age1njfvtpdy3qgu78lmr5x7fcs07z80630wwd256mchuv7pvaw7dqps67558y", # antares
+        "age1w6m0l9paya2lne6rg0nfahukp9lgzcqkvenmd2xzpa7jnnn8zpvqh6nxhn", # recovery
+    ]
+{{- end }}
 
 [data]
     machineRole = {{ $machineRole | quote }}
-{{- if eq $machineRole "desktop" }}
+{{- if and (eq $machineRole "desktop") (eq .chezmoi.os "linux") }}
     desktopShell = {{ $desktopShell | quote }}
 {{- end }}

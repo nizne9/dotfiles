@@ -1,0 +1,38 @@
+# Managed by chezmoi (deployed on desktop clients only; ignored on servers).
+# Private hosts live in ~/.ssh/config.d/10-hosts.conf (age-encrypted in repo).
+# Optional machine-local overrides can be placed in ~/.ssh/config.d/99-local.conf.
+Include config.d/*.conf
+
+# ==============================================================================
+# Public Code & Package Services
+# ==============================================================================
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/id_ed25519
+  PreferredAuthentications publickey
+
+Host aur.archlinux.org
+  HostName aur.archlinux.org
+  User aur
+  IdentityFile ~/.ssh/id_ed25519
+  SendEnv AUR_OVERWRITE
+
+# ==============================================================================
+# Global Defaults (keep at bottom: OpenSSH scalar options are first-match)
+# ==============================================================================
+Host *
+  IdentitiesOnly yes
+  ForwardAgent no
+{{- if ne .chezmoi.os "windows" }}
+  AddKeysToAgent yes
+{{- end }}
+{{- if eq .chezmoi.os "darwin" }}
+  UseKeychain yes
+  # On macOS, verify `ssh -G github.com | grep kexalgorithms` first: Apple's
+  # /etc/ssh/ssh_config.d/apple.conf may place classical ecdh-sha2-nistp256 first.
+  # Once verified supported by your macOS OpenSSH version, prepend hybrid PQ KEX:
+  # KexAlgorithms ^mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com
+{{- end }}
+  ServerAliveInterval 60
+  ServerAliveCountMax 3

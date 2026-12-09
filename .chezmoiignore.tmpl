@@ -14,6 +14,10 @@ packages/
 {{-   fail (printf "machineRole must be \"desktop\" or \"server\" in %s (run \"chezmoi init\" to set it), got %q" .chezmoi.configFile $machineRole) -}}
 {{- end -}}
 {{- if ne $machineRole "desktop" }}
+# Never deploy client SSH config onto remote servers.
+.ssh/
+{{- end }}
+{{- if or (ne $machineRole "desktop") (ne .chezmoi.os "linux") }}
 .config/niri/
 .config/foot/
 .config/kanshi/
